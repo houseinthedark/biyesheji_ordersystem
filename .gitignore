@@ -1,0 +1,27 @@
+# 前端依赖和构建产物
+node_modules/
+dist/
+unpackage/dist/
+unpackage/release/
+前端/点餐系统-用户端/unpackage/
+前端/点餐系统-管理端/node_modules/
+前端/点餐系统-管理端/dist/
+
+# IDE 配置
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# 系统文件
+.DS_Store
+Thumbs.db
+
+# 后端编译产物
+后端/order-system-back/target/
+后端/order-system-back/*.log
+后端/order-system-back/.idea/
+后端/order-system-back/.mvn/
+后端/order-system-back/mvnw
+后端/order-system-back/mvnw.cmd

@@ -1,0 +1,14 @@
+server:
+  port: 8081
+  ssl:
+    enabled: true
+    key-store: classpath:ssl/local-https.p12
+    key-store-type: PKCS12
+    key-store-password: changeit
+    key-alias: local-https
+
+spring:
+  # application.yml 中的通用配置会自动合并
+  application:
+    name: order-system-back
+

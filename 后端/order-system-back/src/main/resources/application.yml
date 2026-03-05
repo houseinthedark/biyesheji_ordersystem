@@ -1,0 +1,42 @@
+server:
+  port: 8081   # 若 8080 被占用可改为 8081 等
+  servlet:
+    context-path: /
+
+spring:
+  application:
+    name: order-system-back
+  datasource:
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    # 数据库名按实际配置修改（如 order-system 或 order_system）
+    url: jdbc:mysql://localhost:3306/order_system?useUnicode=true&characterEncoding=utf8&useSSL=false&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true
+    username: root
+    password: root
+  jackson:
+    date-format: yyyy-MM-dd HH:mm:ss
+    time-zone: GMT+8
+
+# MyBatis Plus配置（当前使用注解 Mapper，无需 XML）
+mybatis-plus:
+  configuration:
+    map-underscore-to-camel-case: true
+    log-impl: org.apache.ibatis.logging.stdout.StdOutImpl
+  global-config:
+    db-config:
+      id-type: auto
+      logic-delete-field: deleted
+      logic-delete-value: 1
+      logic-not-delete-value: 0
+  type-aliases-package: org.example.ordersystem.entity
+
+# JWT配置（HS512 要求密钥至少 64 字节，否则启动报错）
+jwt:
+  secret: order-system-secret-key-2025-for-jwt-hs512-must-be-at-least-64-bytes-long
+  expiration: 86400000 # 24小时，单位毫秒
+  header: Authorization
+  prefix: Bearer 
+
+# 应用配置
+app:
+  # 图片存储方式：base64
+  image-storage: base64

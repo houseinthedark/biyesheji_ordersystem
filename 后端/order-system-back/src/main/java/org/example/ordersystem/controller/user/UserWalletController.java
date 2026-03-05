@@ -1,0 +1,62 @@
+package org.example.ordersystem.controller.user;
+
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import org.example.ordersystem.common.PageQuery;
+import org.example.ordersystem.common.PageResult;
+import org.example.ordersystem.common.Result;
+import org.example.ordersystem.common.annotation.RequireUser;
+import org.example.ordersystem.common.util.RequestValueUtil;
+import org.example.ordersystem.entity.BalanceLog;
+import org.example.ordersystem.entity.User;
+import org.example.ordersystem.mapper.BalanceLogMapper;
+import org.example.ordersystem.service.UserService;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.web.bind.annotation.*;
+
+import java.math.BigDecimal;
+import java.util.HashMap;
+import java.util.Map;
+
+@RestController
+@RequestMapping("/api/user/wallet")
+@RequireUser
+public class UserWalletController {
+
+    @Autowired
+    private UserService userService;
+    @Autowired
+    private BalanceLogMapper balanceLogMapper;
+
+    @GetMapping("/balance")
+    public Result<Map<String, Object>> getBalance(@RequestAttribute Long userId) {
+        User user = userService.getById(userId);
+        if (user == null) return Result.error("用户不存在");
+        Map<String, Object> map = new HashMap<>();
+        map.put("balance", user.getBalance());
+        map.put("totalRecharge", user.getTotalRecharge());
+        return Result.success(map);
+    }
+
+    @GetMapping("/logs")
+    public Result<PageResult<BalanceLog>> getLogs(PageQuery pageQuery, @RequestAttribute Long userId) {
+        Page<BalanceLog> page = new Page<>(pageQuery.getPage(), pageQuery.getPageSize());
+        LambdaQueryWrapper<BalanceLog> w = new LambdaQueryWrapper<>();
+        w.eq(BalanceLog::getUserId, userId);
+        w.orderByDesc(BalanceLog::getCreatedAt);
+        Page<BalanceLog> result = balanceLogMapper.selectPage(page, w);
+        return Result.success(new PageResult<>(result.getRecords(), result.getTotal(), pageQuery.getPage(), pageQuery.getPageSize()));
+    }
+
+    @PostMapping("/recharge")
+    public Result<Map<String, Object>> recharge(@RequestAttribute Long userId, @RequestBody Map<String, Object> body) {
+        BigDecimal amount = RequestValueUtil.toBigDecimal(body.get("amount"));
+        if (amount == null) return Result.error("金额不能为空");
+        if (amount.compareTo(BigDecimal.ZERO) <= 0) return Result.error("金额必须大于0");
+        userService.addBalance(userId, amount, "充值", 1, userId, "recharge", null);
+        User user = userService.getById(userId);
+        Map<String, Object> map = new HashMap<>();
+        map.put("balance", user.getBalance());
+        return Result.success(map);
+    }
+}
