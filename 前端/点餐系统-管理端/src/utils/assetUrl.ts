@@ -6,6 +6,15 @@
  * 4) 相对路径拼接 ASSET_BASE_URL
  */
 const ASSET_BASE_URL = import.meta.env.VITE_APP_ASSET_BASE_URL || ''
+const BASE_API = import.meta.env.VITE_APP_BASE_API || ''
+
+function getDefaultAssetBase(): string {
+  if (!BASE_API) return ''
+  return BASE_API
+    .replace(/\/api\/admin\/?$/, '')
+    .replace(/\/api\/user\/?$/, '')
+    .replace(/\/$/, '')
+}
 
 export function getAssetUrl(path: string | null | undefined): string {
   if (path == null || typeof path !== 'string') return ''
@@ -19,6 +28,6 @@ export function getAssetUrl(path: string | null | undefined): string {
   const base64Reg = /^[A-Za-z0-9+/=]+$/
   if (path.length > 80 && base64Reg.test(path)) return `data:image/png;base64,${path}`
   if (path.startsWith('http://') || path.startsWith('https://')) return path
-  const base = (ASSET_BASE_URL || '').replace(/\/$/, '')
+  const base = (ASSET_BASE_URL || getDefaultAssetBase()).replace(/\/$/, '')
   return base ? base + (path.startsWith('/') ? path : '/' + path) : path
 }

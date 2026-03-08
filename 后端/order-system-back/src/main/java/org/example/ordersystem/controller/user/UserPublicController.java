@@ -3,9 +3,12 @@ package org.example.ordersystem.controller.user;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import org.example.ordersystem.common.Result;
 import org.example.ordersystem.common.util.ImageDataUriResolver;
+import org.example.ordersystem.common.util.MenuImagePathResolver;
 import org.example.ordersystem.entity.Agreement;
 import org.example.ordersystem.entity.Banner;
 import org.example.ordersystem.entity.MemberLevelConfig;
+import org.example.ordersystem.entity.MemberPrivilege;
+import org.example.ordersystem.entity.MemberTask;
 import org.example.ordersystem.entity.PointsProduct;
 import org.example.ordersystem.entity.RechargePackage;
 import org.example.ordersystem.entity.StoreSettings;
@@ -13,6 +16,8 @@ import org.example.ordersystem.entity.WheelConfig;
 import org.example.ordersystem.mapper.AgreementMapper;
 import org.example.ordersystem.mapper.BannerMapper;
 import org.example.ordersystem.mapper.MemberLevelConfigMapper;
+import org.example.ordersystem.mapper.MemberPrivilegeMapper;
+import org.example.ordersystem.mapper.MemberTaskMapper;
 import org.example.ordersystem.mapper.PointsProductMapper;
 import org.example.ordersystem.mapper.RechargePackageMapper;
 import org.example.ordersystem.mapper.StoreSettingsMapper;
@@ -41,7 +46,13 @@ public class UserPublicController {
     @Autowired
     private PointsProductMapper pointsProductMapper;
     @Autowired
+    private MemberTaskMapper memberTaskMapper;
+    @Autowired
+    private MemberPrivilegeMapper memberPrivilegeMapper;
+    @Autowired
     private ImageDataUriResolver imageDataUriResolver;
+    @Autowired
+    private MenuImagePathResolver menuImagePathResolver;
 
     @GetMapping("/banners")
     public Result<List<Banner>> banners(@RequestParam(required = false) String position) {
@@ -51,7 +62,10 @@ public class UserPublicController {
         w.orderByAsc(Banner::getSort).orderByAsc(Banner::getId);
         List<Banner> list = bannerMapper.selectList(w);
         for (Banner b : list) {
-            b.setImage(imageDataUriResolver.normalize(b.getImage()));
+            b.setImage(imageDataUriResolver.normalize(
+                    menuImagePathResolver.resolveBannerImage(b.getImage()),
+                    menuImagePathResolver.defaultBannerImage()
+            ));
         }
         return Result.success(list);
     }
@@ -61,7 +75,10 @@ public class UserPublicController {
         List<StoreSettings> list = storeSettingsMapper.selectList(null);
         if (list.isEmpty()) return Result.success(new StoreSettings());
         StoreSettings store = list.get(0);
-        store.setLogo(imageDataUriResolver.normalize(store.getLogo()));
+        store.setLogo(imageDataUriResolver.normalize(
+                menuImagePathResolver.resolveStoreLogo(store.getLogo()),
+                menuImagePathResolver.defaultStoreLogo()
+        ));
         return Result.success(store);
     }
 
@@ -81,7 +98,10 @@ public class UserPublicController {
     public Result<List<MemberLevelConfig>> levelConfigs() {
         List<MemberLevelConfig> list = memberLevelConfigMapper.selectList(new LambdaQueryWrapper<MemberLevelConfig>().orderByAsc(MemberLevelConfig::getLevel));
         for (MemberLevelConfig c : list) {
-            c.setCardBgImage(imageDataUriResolver.normalize(c.getCardBgImage()));
+            c.setCardBgImage(imageDataUriResolver.normalize(
+                    menuImagePathResolver.resolveMemberCardBg(c.getCardBgImage()),
+                    menuImagePathResolver.defaultMemberCardBg()
+            ));
         }
         return Result.success(list);
     }
@@ -98,11 +118,41 @@ public class UserPublicController {
         return Result.success(list.get(0));
     }
 
+    @GetMapping("/privileges")
+    public Result<List<MemberPrivilege>> privileges() {
+        List<MemberPrivilege> list = memberPrivilegeMapper.selectList(
+                new LambdaQueryWrapper<MemberPrivilege>()
+                        .eq(MemberPrivilege::getIsActive, 1)
+                        .orderByAsc(MemberPrivilege::getMinLevel)
+                        .orderByAsc(MemberPrivilege::getId)
+        );
+        for (MemberPrivilege p : list) {
+            p.setIcon(imageDataUriResolver.normalize(
+                    menuImagePathResolver.resolvePrivilegeIcon(p.getIcon()),
+                    menuImagePathResolver.defaultPrivilegeIcon()
+            ));
+        }
+        return Result.success(list);
+    }
+
+    @GetMapping("/tasks")
+    public Result<List<MemberTask>> tasks() {
+        List<MemberTask> list = memberTaskMapper.selectList(
+                new LambdaQueryWrapper<MemberTask>()
+                        .eq(MemberTask::getIsActive, 1)
+                        .orderByAsc(MemberTask::getId)
+        );
+        return Result.success(list);
+    }
+
     @GetMapping("/points-products")
     public Result<List<PointsProduct>> pointsProducts() {
         List<PointsProduct> list = pointsProductMapper.selectList(new LambdaQueryWrapper<PointsProduct>().eq(PointsProduct::getIsActive, 1).orderByDesc(PointsProduct::getCreatedAt));
         for (PointsProduct p : list) {
-            p.setImage(imageDataUriResolver.normalize(p.getImage()));
+            p.setImage(imageDataUriResolver.normalize(
+                    menuImagePathResolver.resolvePointsProductImage(p.getImage()),
+                    menuImagePathResolver.defaultPointsProductImage()
+            ));
         }
         return Result.success(list);
     }

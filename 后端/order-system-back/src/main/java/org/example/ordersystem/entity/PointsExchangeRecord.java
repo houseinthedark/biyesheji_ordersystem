@@ -27,6 +27,10 @@ public class PointsExchangeRecord {
     private String status;
     @TableField("tracking_no")
     private String trackingNo;
+    @TableField("product_type")
+    private String productType;
+    @TableField("related_user_coupon_id")
+    private Long relatedUserCouponId;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 }

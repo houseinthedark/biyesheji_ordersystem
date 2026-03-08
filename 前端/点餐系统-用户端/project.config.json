@@ -1,0 +1,26 @@
+{
+  "description": "微信小程序项目配置。编译到 unpackage/dist/dev/mp-weixin 后若被覆盖，请将本文件的 setting.ignoreDevUnusedFiles / ignoreUploadUnusedFiles 同步到该目录下的 project.config.json。",
+  "packOptions": {
+    "ignore": []
+  },
+  "setting": {
+    "urlCheck": false,
+    "es6": true,
+    "postcss": true,
+    "minified": true,
+    "newFeature": true,
+    "bigPackageSizeSupport": true,
+    "ignoreDevUnusedFiles": false,
+    "ignoreUploadUnusedFiles": false
+  },
+  "compileType": "miniprogram",
+  "libVersion": "",
+  "appid": "wxbaabc025c57fbeea",
+  "projectname": "点餐系统模板",
+  "condition": {
+    "search": { "current": -1, "list": [] },
+    "conversation": { "current": -1, "list": [] },
+    "game": { "current": -1, "list": [] },
+    "miniprogram": { "current": -1, "list": [] }
+  }
+}

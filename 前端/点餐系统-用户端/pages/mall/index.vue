@@ -45,39 +45,6 @@
 			</view>
 		</view>
 
-		<!-- 推荐专区 -->
-		<view class="section" v-if="featuredList.length">
-			<view class="section__title">本周主打</view>
-			<scroll-view
-				class="featured-scroll"
-				scroll-x
-				show-scrollbar="false"
-			>
-				<view
-					class="featured-card"
-					v-for="item in featuredList"
-					:key="item.id"
-					@click="openExchange(item)"
-				>
-					<image class="featured-card__image" :src="assetUrl(item.image)" mode="aspectFill"></image>
-					<view class="featured-card__info">
-						<view class="featured-card__title u-line-1">{{ item.title }}</view>
-						<view class="featured-card__price">
-							<text class="featured-card__points">{{ item.pointsPrice }}积分</text>
-							<text
-								v-if="item.originalPrice"
-								class="featured-card__origin"
-							>¥{{ item.originalPrice }}</text>
-						</view>
-						<view class="featured-card__tag">
-							<u-icon name="fire" size="22" color="#FF7043"></u-icon>
-							<text>热门兑换中</text>
-						</view>
-					</view>
-				</view>
-			</scroll-view>
-		</view>
-
 		<!-- 商品双列列表 -->
 		<view class="section">
 			<view class="section__title">全部好礼</view>
@@ -214,7 +181,7 @@
 </template>
 
 <script>
-	import { getProfile, getPointsProducts } from '@/common/api.js';
+	import { getProfile, getPointsProducts, exchangePointsProduct } from '@/common/api.js';
 	export default {
 		data() {
 			return {
@@ -224,9 +191,8 @@
 				},
 				categoryList: [
 					{ name: '全部', value: 'all' },
-					{ name: '超值神券', value: 'coupon_hot' },
-					{ name: '人气菜品', value: 'food' },
-					{ name: '精选周边', value: 'gift' }
+					{ name: '超值神券', value: 'coupon' },
+					{ name: '人气菜品', value: 'physical' }
 				],
 				currentCategory: 0,
 				products: [],
@@ -256,9 +222,6 @@
 			rightProducts() {
 				return this.filteredProducts.filter((_, index) => index % 2 === 1);
 			},
-			featuredList() {
-				return this.products.slice(0, 4);
-			},
 			canExchangeCurrent() {
 				if (!this.currentProduct) return false;
 				if (this.currentProduct.stock <= 0) return false;
@@ -267,12 +230,16 @@
 			}
 		},
 		methods: {
+			/** 下拉刷新：重新拉取积分与商品列表并渲染 */
+			loadData() {
+				return Promise.all([this.syncWalletPoints(), this.loadPointsProducts()]);
+			},
 			async loadPointsProducts() {
 				try {
 					const list = await getPointsProducts();
 					this.products = (list || []).map(p => ({
 						id: String(p.id),
-						type: p.type === 'coupon' ? 'coupon' : 'real_goods',
+						type: p.type || 'physical',
 						title: p.name || '',
 						image: p.image || '',
 						pointsPrice: Number(p.pointsPrice || 0),
@@ -280,7 +247,7 @@
 						stock: Number(p.stock || 0),
 						sales: Number(p.sales || 0),
 						tags: [],
-						category: p.type === 'coupon' ? 'coupon_hot' : 'gift'
+						category: p.type || 'physical'
 					}));
 				} catch (e) {
 					this.products = [];
@@ -316,29 +283,25 @@
 				this.currentProduct = item;
 				this.exchangeVisible = true;
 			},
-			confirmExchange() {
+			async confirmExchange() {
 				if (!this.currentProduct) return;
 				if (!this.canExchangeCurrent) {
-					uni.showToast({
-						title: '暂不可兑换',
-						icon: 'none'
-					});
+					uni.showToast({ title: '暂不可兑换', icon: 'none' });
 					return;
 				}
-				this.wallet.totalPoints -= this.currentProduct.pointsPrice;
-				this.currentProduct.stock -= 1;
-				this.currentProduct.sales += 1;
-				uni.showToast({
-					title: '兑换成功（示意）',
-					icon: 'success'
-				});
-				this.exchangeVisible = false;
+				try {
+					const res = await exchangePointsProduct(this.currentProduct.id);
+					this.exchangeVisible = false;
+					const typeText = res.type === 'coupon' ? '优惠券已发放至「我的优惠券」' : '兑换成功，等待发货';
+					uni.showToast({ title: typeText, icon: 'success', duration: 2000 });
+					this.syncWalletPoints();
+					this.loadPointsProducts();
+				} catch (e) {
+					uni.showToast({ title: (e && e.message) || '兑换失败', icon: 'none' });
+				}
 			},
 			goToRecords() {
-				uni.showToast({
-					title: '兑换记录功能暂未开通',
-					icon: 'none'
-				});
+				uni.navigateTo({ url: '/pages/mall/exchange-records' });
 			},
 			showRule() {
 				uni.showModal({
@@ -359,7 +322,7 @@
 
 <style lang="scss">
 	.mall-page {
-		background-color: #f7f7f7;
+		background-color: #f5f2ef;
 		min-height: 100vh;
 		padding-bottom: 40rpx;
 	}
@@ -369,7 +332,7 @@
 
 		&__bg {
 			height: 320rpx;
-			background: linear-gradient(135deg, #ff7043 0%, #ff5252 50%, #ffb300 100%);
+			background: linear-gradient(135deg, #2c2c2c 0%, #4a4a4a 100%);
 		}
 
 		&__card {
@@ -380,8 +343,8 @@
 			margin: 0 30rpx;
 			padding: 26rpx 26rpx 20rpx;
 			border-radius: 20rpx;
-			background: linear-gradient(135deg, #ffcc80 0%, #ffe082 40%, #ffb300 100%);
-			box-shadow: 0 12rpx 30rpx rgba(255, 167, 38, 0.4);
+			background: linear-gradient(135deg, #e8e8e8 0%, #d0d0d0 50%, #4a4a4a 100%);
+			box-shadow: 0 12rpx 30rpx rgba(184, 134, 11, 0.2);
 		}
 
 		&__top {
@@ -392,20 +355,20 @@
 
 		&__label {
 			font-size: 24rpx;
-			color: #8d6e63;
+			color: #6b5b4f;
 			margin-bottom: 8rpx;
 		}
 
 		&__points {
 			font-size: 52rpx;
 			font-weight: bold;
-			color: #5d4037;
+			color: #4a4036;
 		}
 
 		&__expire {
 			margin-top: 6rpx;
 			font-size: 22rpx;
-			color: #8d6e63;
+			color: #6b5b4f;
 		}
 
 		&__actions {
@@ -418,7 +381,7 @@
 			border-radius: 999rpx;
 			background: rgba(255, 255, 255, 0.9);
 			font-size: 22rpx;
-			color: #ff7043;
+			color: #4a4a4a;
 			margin-right: 10rpx;
 		}
 
@@ -443,13 +406,13 @@
 			align-items: center;
 			padding: 8rpx 16rpx;
 			border-radius: 999rpx;
-			background: rgba(255, 112, 67, 0.18);
+			background: rgba(184, 134, 11, 0.18);
 		}
 
 		&__earn-text {
 			margin-left: 6rpx;
 			font-size: 22rpx;
-			color: #e64a19;
+			color: #4a4a4a;
 		}
 	}
 
@@ -473,7 +436,7 @@
 		}
 
 		&__item--active {
-			color: #ff7043;
+			color: #4a4a4a;
 			font-weight: bold;
 		}
 
@@ -485,7 +448,7 @@
 			bottom: 0;
 			height: 4rpx;
 			border-radius: 999rpx;
-			background-color: #ff7043;
+			background-color: #4a4a4a;
 		}
 	}
 
@@ -496,64 +459,6 @@
 			font-size: 28rpx;
 			font-weight: bold;
 			margin-bottom: 12rpx;
-		}
-	}
-
-	.featured-scroll {
-		white-space: nowrap;
-	}
-
-	.featured-card {
-		display: inline-block;
-		width: 280rpx;
-		margin-right: 16rpx;
-		border-radius: 18rpx;
-		background-color: #ffffff;
-		box-shadow: 0 6rpx 18rpx rgba(0, 0, 0, 0.06);
-		overflow: hidden;
-
-		&__image {
-			width: 100%;
-			height: 180rpx;
-		}
-
-		&__info {
-			padding: 14rpx 14rpx 16rpx;
-		}
-
-		&__title {
-			font-size: 24rpx;
-			margin-bottom: 6rpx;
-		}
-
-		&__price {
-			display: flex;
-			align-items: baseline;
-			margin-bottom: 6rpx;
-		}
-
-		&__points {
-			font-size: 24rpx;
-			font-weight: bold;
-			color: #ff7043;
-			margin-right: 8rpx;
-		}
-
-		&__origin {
-			font-size: 20rpx;
-			color: #999999;
-			text-decoration: line-through;
-		}
-
-		&__tag {
-			display: inline-flex;
-			align-items: center;
-			font-size: 20rpx;
-			color: #ff7043;
-		}
-
-		&__tag text {
-			margin-left: 4rpx;
 		}
 	}
 
@@ -598,7 +503,7 @@
 		&__points {
 			font-size: 24rpx;
 			font-weight: bold;
-			color: #ff7043;
+			color: #4a4a4a;
 			margin-right: 6rpx;
 		}
 
@@ -624,7 +529,7 @@
 		}
 
 		&__btn--primary {
-			background-color: #ff7043;
+			background-color: #4a4a4a;
 			color: #ffffff;
 		}
 
@@ -677,7 +582,7 @@
 		&__points {
 			font-size: 26rpx;
 			font-weight: bold;
-			color: #ff7043;
+			color: #4a4a4a;
 			margin-right: 6rpx;
 		}
 
@@ -698,7 +603,7 @@
 		}
 
 		&__wallet-points {
-			color: #ff7043;
+			color: #4a4a4a;
 			font-weight: bold;
 		}
 
@@ -749,7 +654,7 @@
 			justify-content: center;
 			font-size: 26rpx;
 			color: #ffffff;
-			background-color: #ff7043;
+			background-color: #4a4a4a;
 		}
 
 		&__confirm--disabled {

@@ -27,9 +27,42 @@
 					</view>
 				</view>
 			</view>
-			<view class="u-text-right">
-				共计 {{ totalNum }} 件，合计<text class="u-font-22 u-m-l-10" style="color: #EE2F37;">￥</text>
-				<text class="u-font-weight u-font-34" style="color: #EE2F37;">{{ totalAmount }}</text>
+			<view class="detail-summary">
+				<view class="detail-summary__row">
+					<text>共计 {{ totalNum }} 件，商品小计</text>
+					<text class="detail-summary__money">￥{{ orderTotalAmount }}</text>
+				</view>
+				<view v-if="hasCouponDiscount" class="detail-summary__row detail-summary__row--discount">
+					<text>{{ order.couponName ? order.couponName + ' 抵扣' : '优惠券抵扣' }}</text>
+					<text class="detail-summary__discount">-￥{{ couponDiscountAmount }}</text>
+				</view>
+				<view class="detail-summary__row detail-summary__row--total">
+					<text>合计</text>
+					<text class="u-font-weight u-font-34" style="color: #EE2F37;">￥{{ totalAmount }}</text>
+				</view>
+			</view>
+		</view>
+
+		<view v-if="order && order.campaignReward" class="campaign-reward-section">
+			<view class="u-font-30 u-font-weight u-m-t-30 u-p-b-30 u-border-bottom">活动奖励</view>
+			<view class="campaign-reward-card">
+				<view class="campaign-reward-card__tag">活动赠送</view>
+				<view class="campaign-reward-card__title">{{ order.campaignReward.campaignTitle || '活动奖励' }}</view>
+				<view class="campaign-reward-card__detail" v-if="order.campaignReward.rewardType === 'coupon'">
+					赠送优惠券{{ order.campaignReward.couponName ? '：' + order.campaignReward.couponName : '' }}
+				</view>
+				<view class="campaign-reward-card__detail" v-else-if="order.campaignReward.rewardType === 'points'">
+					赠送 {{ order.campaignReward.points || 0 }} 积分
+				</view>
+				<view class="campaign-reward-card__detail" v-else-if="order.campaignReward.rewardType === 'gift_product'">
+					赠送菜品{{ order.campaignReward.giftProductName ? '：' + order.campaignReward.giftProductName : '' }}
+				</view>
+				<view class="campaign-reward-card__detail" v-else-if="order.campaignReward.rewardType === 'discount_rate'">
+					享受 {{ order.campaignReward.discountRate ? (order.campaignReward.discountRate * 100).toFixed(0) + '%' : '' }} 折扣
+				</view>
+				<view class="campaign-reward-card__detail" v-else>
+					{{ order.campaignReward.message || '活动奖励' }}
+				</view>
 			</view>
 		</view>
 
@@ -40,7 +73,7 @@
 			<view>
 				<u-cell-group :border="false">
 					<u-cell-item title="订单编号" :value="order && order.orderNo" :arrow="false"></u-cell-item>
-					<u-cell-item title="交易单号" :value="order && order.payTransactionId || '—'" :arrow="false"></u-cell-item>
+					<u-cell-item title="交易单号" :value="payTransactionText" :arrow="false"></u-cell-item>
 					<u-cell-item title="支付方式" :value="payMethodText" :arrow="false"></u-cell-item>
 					<u-cell-item title="下单时间" :value="order && formatTime(order.createdAt)" :arrow="false"></u-cell-item>
 					<u-cell-item title="订单留言" :value="(order && order.remark) || '无'" :arrow="false" :border-bottom="false"></u-cell-item>
@@ -48,7 +81,7 @@
 			</view>
 		</view>
 
-		<view v-if="order && order.status === 'completed'" class="rate-section">
+		<view v-if="order && order.status === 'completed' && !order.hasReviewed" class="rate-section">
 			<view class="rate-card">
 				<view class="rate-card__header">
 					<u-icon name="star-fill" color="#FFC107" size="32"></u-icon>
@@ -58,6 +91,15 @@
 				<view class="rate-card__action" @click="goToRate">
 					<view class="rate-card__btn">去评价</view>
 				</view>
+			</view>
+		</view>
+		<view v-else-if="order && order.status === 'completed' && order.hasReviewed" class="rate-section">
+			<view class="rate-card">
+				<view class="rate-card__header">
+					<u-icon name="checkmark-circle-fill" color="#4CAF50" size="32"></u-icon>
+					<text class="rate-card__title">该订单已完成评价</text>
+				</view>
+				<view class="rate-card__desc">感谢你的反馈，欢迎继续点餐～</view>
 			</view>
 		</view>
 	</view>
@@ -95,8 +137,13 @@
 				return this.order ? (typeMap[this.order.type] || this.order.type) : '';
 			},
 			payMethodText() {
-				const map = { wallet: '余额支付', wechat: '微信支付' };
+				const map = { wallet: '余额支付', wechat: '微信支付', alipay: '支付宝', unionpay: '云闪付' };
 				return this.order && this.order.payMethod ? (map[this.order.payMethod] || this.order.payMethod) : '—';
+			},
+			payTransactionText() {
+				if (!this.order) return '—';
+				// 历史订单可能没有交易单号，兜底展示订单编号
+				return this.order.payTransactionId || this.order.orderNo || '—';
 			},
 			totalNum() {
 				return this.list.reduce((s, i) => s + (i.num || 0), 0);
@@ -105,6 +152,17 @@
 				if (this.order && (this.order.payAmount != null || this.order.totalAmount != null))
 					return Number(this.order.payAmount != null ? this.order.payAmount : this.order.totalAmount).toFixed(2);
 				return '0.00';
+			},
+			orderTotalAmount() {
+				if (this.order && this.order.totalAmount != null) return Number(this.order.totalAmount).toFixed(2);
+				return this.list.reduce((s, i) => s + Number(i.price || 0) * (i.num || 0), 0).toFixed(2);
+			},
+			hasCouponDiscount() {
+				return this.order && this.order.discountAmount != null && Number(this.order.discountAmount) > 0;
+			},
+			couponDiscountAmount() {
+				if (!this.hasCouponDiscount) return '0.00';
+				return Number(this.order.discountAmount).toFixed(2);
 			}
 		},
 		onLoad(options) {
@@ -130,16 +188,50 @@
 			async fetchOrderDetail() {
 				try {
 					const data = await getOrderDetail(this.orderId);
-					const order = data.order || data;
-					const items = data.items || [];
-					this.order = order;
-					this.list = items.map(i => ({
+					const rawOrder = data.order || data || {};
+					const items = Array.isArray(data.items) ? data.items : [];
+
+					// 仅保留页面展示需要字段，减少 setData 体积
+					this.order = {
+						orderNo: rawOrder.orderNo,
+						payTransactionId: rawOrder.payTransactionId,
+						payMethod: rawOrder.payMethod,
+						createdAt: rawOrder.createdAt,
+						remark: rawOrder.remark,
+						status: rawOrder.status,
+						type: rawOrder.type,
+						tableNo: rawOrder.tableNo,
+						payAmount: rawOrder.payAmount,
+						totalAmount: rawOrder.totalAmount,
+						discountAmount: rawOrder.discountAmount,
+						couponId: rawOrder.couponId,
+						couponName: rawOrder.couponName,
+						hasReviewed: !!data.hasReviewed,
+						campaignId: rawOrder.campaignId,
+						campaignRewardSnapshot: rawOrder.campaignRewardSnapshot
+					};
+					if (this.order.campaignRewardSnapshot && typeof this.order.campaignRewardSnapshot === 'string') {
+						try {
+							this.order.campaignReward = JSON.parse(this.order.campaignRewardSnapshot);
+						} catch (e) {
+							this.order.campaignReward = null;
+						}
+					}
+
+					const mapped = items.map(i => ({
 						icon: i.productImage,
 						name: i.productName,
 						desc: i.spec || '',
 						price: i.price != null ? i.price : 0,
 						num: i.quantity || 0
 					}));
+					// 分批渲染，避免一次性 setData 过大
+					this.list = [];
+					const chunkSize = 8;
+					for (let i = 0; i < mapped.length; i += chunkSize) {
+						this.list = this.list.concat(mapped.slice(i, i + chunkSize));
+						await new Promise(resolve => setTimeout(resolve, 0));
+					}
 				} catch (e) {
 					this.loadError = true;
 					uni.showToast({ title: '加载失败', icon: 'none' });
@@ -198,6 +290,76 @@
 		flex-direction: column;
 		margin-left: 20rpx;
 		width: 100%;
+	}
+
+	.detail-summary {
+		text-align: right;
+		margin-top: 16rpx;
+		font-size: 26rpx;
+		color: #606266;
+
+		&__row {
+			display: flex;
+			justify-content: flex-end;
+			align-items: center;
+			margin-bottom: 8rpx;
+
+			&--discount {
+				color: #ff7043;
+			}
+
+			&--total {
+				margin-top: 8rpx;
+				margin-bottom: 0;
+				font-size: 30rpx;
+			}
+		}
+
+		&__money {
+			margin-left: 12rpx;
+		}
+
+		&__discount {
+			margin-left: 12rpx;
+			color: #ff7043;
+			font-weight: 600;
+		}
+	}
+
+	.campaign-reward-section {
+		margin-top: 10rpx;
+	}
+
+	.campaign-reward-card {
+		margin-top: 16rpx;
+		padding: 20rpx;
+		border-radius: 14rpx;
+		background: linear-gradient(135deg, #fff3e0 0%, #ffffff 100%);
+		border: 1rpx solid #ffe0b2;
+		position: relative;
+
+		&__tag {
+			position: absolute;
+			top: 0;
+			right: 0;
+			font-size: 20rpx;
+			color: #fff;
+			background: linear-gradient(135deg, #ff9800, #f57c00);
+			padding: 4rpx 16rpx;
+			border-radius: 0 14rpx 0 14rpx;
+		}
+
+		&__title {
+			font-size: 28rpx;
+			font-weight: bold;
+			color: #333;
+			margin-bottom: 8rpx;
+		}
+
+		&__detail {
+			font-size: 24rpx;
+			color: #ff7043;
+		}
 	}
 
 	.rate-section {

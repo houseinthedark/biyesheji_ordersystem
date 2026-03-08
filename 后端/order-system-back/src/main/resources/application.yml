@@ -38,5 +38,10 @@ jwt:
 
 # 应用配置
 app:
-  # 图片存储方式：base64
-  image-storage: base64
+  # 图片存储方式：前端传 base64，后端落盘为 /static/** 资源路径
+  image-storage: file
+  # 静态资源根目录（留空默认：{user.dir}/static）
+  static-root-dir:
+  image-migration:
+    # 是否在应用启动后自动执行一次历史图片迁移
+    auto-run: false

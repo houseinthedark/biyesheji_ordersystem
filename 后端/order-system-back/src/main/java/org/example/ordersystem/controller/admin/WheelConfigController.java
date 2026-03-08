@@ -22,7 +22,14 @@ public class WheelConfigController {
     @GetMapping
     public Result<WheelConfig> getWheelConfig() {
         List<WheelConfig> list = wheelConfigMapper.selectList(null);
-        if (list.isEmpty()) return Result.success(new WheelConfig());
+        if (list.isEmpty()) {
+            WheelConfig def = new WheelConfig();
+            def.setSectors("[]");
+            def.setFreeSpins(1);
+            def.setCostPerSpin(50);
+            def.setShowFakeWinners(1);
+            return Result.success(def);
+        }
         return Result.success(list.get(0));
     }
 

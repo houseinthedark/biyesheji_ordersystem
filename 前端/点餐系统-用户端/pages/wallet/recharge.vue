@@ -16,6 +16,7 @@
                 :end-val="walletInfo.balance"
                 :decimals="2"
                 duration="800"
+                color="#ffffff"
               />
             </view>
           </view>
@@ -48,41 +49,26 @@
       </view>
 
       <view class="topup-grid__content">
-        <view class="topup-grid__row">
+        <view v-if="topUpOptions.length > 0" class="topup-grid__row">
           <view
             v-for="option in topUpOptions"
             :key="option.id"
             class="topup-card"
             :class="{
-              'topup-card--active': option.id === selectedOptionId,
-              'topup-card--custom': option.isCustom
+              'topup-card--active': option.id === selectedOptionId
             }"
-            @click="selectOption(option)"
+            @tap="selectOption(option)"
           >
             <view class="topup-card__tag" v-if="option.tag">
               <text class="topup-card__tag-text">{{ option.tag }}</text>
             </view>
 
-            <view v-if="!option.isCustom" class="topup-card__main">
+            <view class="topup-card__main">
               <view class="topup-card__amount">充 ¥{{ option.amount }}</view>
               <view class="topup-card__bonus" v-if="option.bonus > 0">
                 送 ¥{{ option.bonus }}
               </view>
               <view class="topup-card__desc" v-else>无额外赠送</view>
-            </view>
-
-            <view v-else class="topup-card__main" @click.stop>
-              <view class="topup-card__amount">自定义金额</view>
-              <view class="topup-card__input-wrap">
-                <u-input
-                  v-model="customAmountInput"
-                  type="number"
-                  placeholder="输入金额"
-                  border="none"
-                  input-align="center"
-                />
-              </view>
-              <view class="topup-card__desc">单笔最低 ¥1 起充</view>
             </view>
 
             <view
@@ -92,6 +78,10 @@
               <u-icon name="checkmark" color="#FFC107" size="24" />
             </view>
           </view>
+        </view>
+        <view v-else class="topup-empty">
+          <u-icon name="info-circle" color="#b0b6c3" size="30" />
+          <text class="topup-empty__text">暂无可用充值套餐，请联系门店管理员</text>
         </view>
       </view>
     </view>
@@ -158,7 +148,7 @@
 </template>
 
 <script>
-import { getWalletBalance, getRechargePackages, recharge as apiRecharge } from '@/common/api.js';
+import { getWalletBalance, getRechargePackages } from '@/common/api.js';
 export default {
   name: 'WalletRecharge',
   data() {
@@ -170,7 +160,6 @@ export default {
       },
       topUpOptions: [],
       selectedOptionId: '',
-      customAmountInput: '',
       agreed: false,
       paying: false,
       countKey: 0
@@ -186,28 +175,22 @@ export default {
     this.loadBalance();
   },
   computed: {
-    customAmount() {
-      const num = parseFloat(this.customAmountInput)
-      return isNaN(num) ? 0 : num
-    },
     selectedOption() {
       return this.topUpOptions.find(item => item.id === this.selectedOptionId) || null
     },
     payAmount() {
       if (!this.selectedOption) return 0
-      if (this.selectedOption.isCustom) {
-        return this.customAmount > 0 ? this.customAmount : 0
-      }
       return this.selectedOption.amount
     },
     bonusAmount() {
       if (!this.selectedOption) return 0
-      return this.selectedOption.isCustom ? 0 : this.selectedOption.bonus || 0
+      return this.selectedOption.bonus || 0
     },
     totalArrive() {
       return this.payAmount + this.bonusAmount
     },
     buttonText() {
+      if (this.topUpOptions.length === 0) return '暂无充值套餐'
       if (this.payAmount <= 0) return '请选择充值金额'
       return `立即充值 ¥${this.payAmount.toFixed(2)}`
     },
@@ -226,13 +209,10 @@ export default {
     applyPresetAmount(options) {
       const amount = Number(options && options.presetAmount);
       if (!amount || amount <= 0) return;
-      const matched = this.topUpOptions.find((item) => !item.isCustom && Number(item.amount) === amount);
+      const matched = this.topUpOptions.find((item) => Number(item.amount) === amount);
       if (matched) {
         this.selectedOptionId = matched.id;
-        return;
       }
-      this.selectedOptionId = 'custom';
-      this.customAmountInput = String(amount);
     },
     async loadBalance() {
       try {
@@ -257,18 +237,21 @@ export default {
           id: String(p.id),
           amount: Number(p.payAmount != null ? p.payAmount : p.amount || 0),
           bonus: Number(p.giftAmount != null ? p.giftAmount : p.bonus || 0),
-          tag: p.tag || ''
-        }));
-        options.push({ id: 'custom', amount: 0, bonus: 0, isCustom: true });
+          tag: p.tag || '',
+          sort: Number(p.sort != null ? p.sort : 999999)
+        }))
+        .sort((a, b) => {
+          if (a.sort !== b.sort) return a.sort - b.sort
+          return Number(a.id) - Number(b.id)
+        });
         this.topUpOptions = options;
-        if (options.length > 1 && !this.selectedOptionId) this.selectedOptionId = options[0].id;
+        if (options.length > 0 && !this.selectedOptionId) this.selectedOptionId = options[0].id;
       } catch (e) {
-        this.topUpOptions = [{ id: 'custom', amount: 0, bonus: 0, isCustom: true }];
+        this.topUpOptions = [];
       }
     },
     selectOption(option) {
       this.selectedOptionId = option.id
-      if (option.isCustom && !this.customAmountInput) this.customAmountInput = ''
     },
     toggleAgree() {
       this.agreed = !this.agreed
@@ -278,20 +261,23 @@ export default {
       uni.showToast({ title: '已刷新', icon: 'none' });
     },
     async handlePay() {
+      if (this.topUpOptions.length === 0) {
+        uni.showToast({ title: '暂无可用充值套餐', icon: 'none' });
+        return;
+      }
       if (!this.canSubmit) {
         uni.showToast({ title: '请先选择金额并勾选协议', icon: 'none' });
         return;
       }
-      this.paying = true;
-      try {
-        await apiRecharge(this.payAmount);
-        await this.loadBalance();
-        uni.showToast({ title: '充值成功', icon: 'success' });
-      } catch (e) {
-        uni.showToast({ title: e.message || '充值失败', icon: 'none' });
-      } finally {
-        this.paying = false;
-      }
+      const amount = Number(this.payAmount || 0).toFixed(2)
+      const giftAmount = Number(this.bonusAmount || 0).toFixed(2)
+      const arriveAmount = Number(this.totalArrive || 0).toFixed(2)
+      uni.navigateTo({
+        url: '/subPack/index/payMethod?scene=recharge'
+          + '&amount=' + encodeURIComponent(amount)
+          + '&giftAmount=' + encodeURIComponent(giftAmount)
+          + '&arriveAmount=' + encodeURIComponent(arriveAmount)
+      })
     },
     goHistory() {
       uni.navigateTo({
@@ -319,7 +305,7 @@ export default {
 <style scoped lang="scss">
 .wallet-page {
   min-height: 100vh;
-  background-color: #f5f7fa;
+  background-color: #f5f2ef;
   padding-bottom: 180rpx;
 }
 
@@ -331,9 +317,7 @@ export default {
 
   &__bg {
     height: 220rpx;
-    background: radial-gradient(circle at 0 0, #ffcc80, transparent 55%),
-      radial-gradient(circle at 100% 100%, #ffe082, transparent 55%),
-      linear-gradient(135deg, #212121 0%, #424242 40%, #ff9800 100%);
+    background: linear-gradient(135deg, #2c2c2c 0%, #3d3d3d 100%);
   }
 
   &__content {
@@ -356,7 +340,7 @@ export default {
 
   &__label {
     font-size: 24rpx;
-    color: #ffe0b2;
+    color: #e8e4df;
     margin-bottom: 6rpx;
   }
 
@@ -385,7 +369,7 @@ export default {
 
   &__meta-label {
     font-size: 22rpx;
-    color: #ffecb3;
+    color: rgba(255, 255, 255, 0.75);
     margin-bottom: 4rpx;
   }
 
@@ -443,7 +427,7 @@ export default {
   &__tag {
     padding: 4rpx 12rpx;
     border-radius: 999rpx;
-    background-color: #fff3e0;
+    background-color: #f5f0e6;
     display: flex;
     align-items: center;
   }
@@ -451,7 +435,7 @@ export default {
   &__tag-text {
     margin-left: 4rpx;
     font-size: 22rpx;
-    color: #ff7043;
+    color: #4a4a4a;
   }
 
   &__subtitle {
@@ -466,13 +450,14 @@ export default {
   &__row {
     display: flex;
     flex-wrap: wrap;
-    justify-content: space-between;
+    justify-content: flex-start;
+    gap: 16rpx;
   }
 }
 
 .topup-card {
   position: relative;
-  width: 31%;
+  width: calc((100% - 32rpx) / 3);
   margin-bottom: 16rpx;
   padding: 18rpx 10rpx 16rpx;
   border-radius: 18rpx;
@@ -507,21 +492,13 @@ export default {
     color: #999999;
   }
 
-  &__input-wrap {
-    margin: 4rpx 0 2rpx;
-    width: 100%;
-    padding: 6rpx 8rpx;
-    border-radius: 12rpx;
-    background-color: #f5f7fa;
-  }
-
   &__tag {
     position: absolute;
     right: 0;
     top: 0;
     padding: 4rpx 12rpx 4rpx 10rpx;
     border-radius: 0 16rpx 0 12rpx;
-    background: linear-gradient(135deg, #ff7043, #ff5252);
+    background: linear-gradient(135deg, #3d3d3d, #4a4a4a);
   }
 
   &__tag-text {
@@ -537,11 +514,23 @@ export default {
 }
 
 .topup-card--active {
-  border-color: #ffc107;
-  background-color: #fff8e1;
+  border-color: #4a4a4a;
+  background-color: #f5f0e6;
 }
 
-.topup-card--custom .topup-card__amount {
+.topup-empty {
+  min-height: 140rpx;
+  border-radius: 16rpx;
+  background: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #b0b6c3;
+  padding: 20rpx 16rpx;
+}
+
+.topup-empty__text {
+  margin-left: 8rpx;
   font-size: 24rpx;
 }
 
@@ -558,12 +547,12 @@ export default {
   left: 0;
   right: 0;
   bottom: 0;
-  background: linear-gradient(180deg, rgba(245, 247, 250, 0), #f5f7fa);
+  background: linear-gradient(180deg, rgba(245, 242, 239, 0), #f5f2ef);
 }
 
 .payment-action {
   padding: 12rpx 30rpx 32rpx;
-  background-color: #f5f7fa;
+  background-color: #f5f2ef;
 
   &__agreement {
     display: flex;
@@ -577,7 +566,7 @@ export default {
   }
 
   &__link {
-    color: #ff7043;
+    color: #4a4a4a;
   }
 
   &__tip {
@@ -587,7 +576,7 @@ export default {
   }
 
   &__tip-strong {
-    color: #ff7043;
+    color: #4a4a4a;
     font-weight: 600;
   }
 

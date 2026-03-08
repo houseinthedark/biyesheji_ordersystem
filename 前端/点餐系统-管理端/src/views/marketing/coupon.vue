@@ -21,7 +21,11 @@
         <el-button type="primary" @click="openForm()">创建优惠券</el-button>
       </div>
       <el-table :data="tableData" v-loading="loading" stripe>
+        <el-table-column prop="id" label="ID" width="80" />
         <el-table-column prop="name" label="名称" width="160" />
+        <el-table-column label="创建时间" width="165">
+          <template #default="{ row }">{{ row.createdAt ? formatDateTime(row.createdAt) : '-' }}</template>
+        </el-table-column>
         <el-table-column label="类型" width="100">
           <template #default="{ row }">
             <el-tag size="small">{{ couponTypeLabel(row.type) }}</el-tag>
@@ -43,6 +47,15 @@
             <span v-else>{{ row.startDate }} ~ {{ row.endDate }}</span>
           </template>
         </el-table-column>
+        <el-table-column label="共有" width="80" align="center">
+          <template #default="{ row }">{{ row.totalCount ?? 0 }}</template>
+        </el-table-column>
+        <el-table-column label="已用" width="80" align="center">
+          <template #default="{ row }">{{ row.usedCount ?? 0 }}</template>
+        </el-table-column>
+        <el-table-column label="剩余" width="80" align="center">
+          <template #default="{ row }">{{ Math.max(0, (row.totalCount ?? 0) - (row.usedCount ?? 0)) }}</template>
+        </el-table-column>
         <el-table-column label="领取进度" width="150">
           <template #default="{ row }">
             <el-progress
@@ -50,13 +63,6 @@
               :stroke-width="6"
               :format="() => `${row.claimedCount}/${row.totalCount}`"
             />
-          </template>
-        </el-table-column>
-        <el-table-column label="投放渠道" width="200">
-          <template #default="{ row }">
-            <el-tag v-for="ch in row.channels" :key="ch" size="small" style="margin: 2px" type="info">
-              {{ channelLabel(ch) }}
-            </el-tag>
           </template>
         </el-table-column>
         <el-table-column label="状态" width="80">
@@ -137,13 +143,11 @@
         <el-form-item label="发放总量" prop="totalCount">
           <el-input-number v-model="form.totalCount" :min="1" />
         </el-form-item>
-        <el-form-item label="投放渠道">
+        <el-form-item label="上架领取点">
           <el-checkbox-group v-model="form.channels">
             <el-checkbox value="coupon_center">领券中心</el-checkbox>
-            <el-checkbox value="points_mall">积分商城</el-checkbox>
-            <el-checkbox value="new_user">新人礼包</el-checkbox>
-            <el-checkbox value="birthday">生日礼包</el-checkbox>
           </el-checkbox-group>
+          <div class="form-tip">未勾选任何领取点时，该券不会在用户端领券中心展示</div>
         </el-form-item>
         <el-form-item label="启用">
           <el-switch v-model="form.isActive" />
@@ -184,7 +188,6 @@ const form = reactive({
   startDate: '',
   endDate: '',
   totalCount: 100,
-  channels: [] as string[],
   isActive: true,
 })
 
@@ -200,14 +203,10 @@ function couponTypeLabel(t: string) {
   return map[t] || t
 }
 
-function channelLabel(ch: string) {
-  const map: Record<string, string> = {
-    coupon_center: '领券中心',
-    points_mall: '积分商城',
-    new_user: '新人礼包',
-    birthday: '生日礼包',
-  }
-  return map[ch] || ch
+function formatDateTime(val: string) {
+  if (!val) return '-'
+  const d = val.replace('T', ' ').slice(0, 19)
+  return d || '-'
 }
 
 function search() {
@@ -242,7 +241,7 @@ function openForm(row?: Coupon) {
   form.startDate = row?.startDate || ''
   form.endDate = row?.endDate || ''
   form.totalCount = row?.totalCount || 100
-  form.channels = row?.channels ? [...row.channels] : []
+  form.channels = Array.isArray(row?.channels) ? [...row.channels] : []
   form.isActive = row?.isActive ?? true
   dateRange.value = row?.startDate ? [row.startDate, row.endDate!] : []
   formVisible.value = true
@@ -253,11 +252,12 @@ async function submitForm() {
   if (!valid) return
   submitting.value = true
   try {
+    const payload = { ...form, channels: Array.isArray(form.channels) && form.channels.length > 0 ? form.channels : [] }
     if (editId.value) {
-      await updateCoupon(editId.value, form)
+      await updateCoupon(editId.value, payload)
       ElMessage.success('更新成功')
     } else {
-      await createCoupon(form)
+      await createCoupon(payload)
       ElMessage.success('创建成功')
     }
     formVisible.value = false
@@ -268,10 +268,22 @@ async function submitForm() {
 }
 
 async function handleDelete(id: string) {
-  await deleteCoupon(id)
-  ElMessage.success('删除成功')
-  loadData()
+  try {
+    await deleteCoupon(id)
+    ElMessage.success('删除成功')
+    loadData()
+  } catch {
+    // 删除失败时文案由 request 拦截器根据后端 message 统一展示
+  }
 }
 
 onMounted(loadData)
 </script>
+
+<style scoped>
+.form-tip {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+  margin-top: 4px;
+}
+</style>

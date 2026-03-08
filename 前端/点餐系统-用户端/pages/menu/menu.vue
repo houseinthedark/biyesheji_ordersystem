@@ -32,41 +32,39 @@
 				</view>
 				<u-gap height="300" bg-color="#FFFFFF"></u-gap>
 			</scroll-view>
-			<block v-for="(item,index) in tabbar" :key="index">
-				<scroll-view scroll-y class="right-box" v-if="current==index" :show-scrollbar="false" enhanced>
-					<view class="right-box__swiper">
-						<u-swiper :list="bannerList" :height="180"></u-swiper>
+			<scroll-view scroll-y class="right-box" :show-scrollbar="false" enhanced>
+				<view class="right-box__swiper">
+					<u-swiper :list="bannerList" :height="180"></u-swiper>
+				</view>
+				<view class="page-view">
+					<view class="item-title">
+						<text>{{ currentTabName }}</text>
 					</view>
-					<view class="page-view">
-						<view class="item-title">
-							<text>{{item.name}}</text>
-						</view>
-						<view class="class-item">
-							<view class="class-item-box" v-for="(item1, index1) in item.foods" :key="index1">
-								<image class="item-menu-image" :src="assetUrl(item1.icon)" mode="aspectFill"></image>
-								<view class="item-menu-name">
-									<text class="item-menu-name__name">{{item1.name}}</text>
-									<view class="item-menu-name__desc u-line-2">
-										{{item1.desc}}
+					<view class="class-item">
+						<view class="class-item-box" v-for="(item1, index1) in currentFoods" :key="item1.productKey">
+							<image class="item-menu-image" :src="assetUrl(item1.icon)" mode="aspectFill"></image>
+							<view class="item-menu-name">
+								<text class="item-menu-name__name">{{item1.name}}</text>
+								<view class="item-menu-name__desc u-line-2">
+									{{item1.desc}}
+								</view>
+								<view class="item-menu-price">
+									<view class="item-menu-price__color">
+										<text class="item-menu-price__text">￥</text>
+										{{item1.price}}
 									</view>
-									<view class="item-menu-price">
-										<view class="item-menu-price__color">
-											<text class="item-menu-price__text">￥</text>
-											{{item1.price}}
-										</view>
-										<view>
-											<u-number-box :min="0" :max="100" disabled-input v-model="item1.value"
-												:long-press="false" color="#fff" @plus="plusMenu(item1)"
-												@minus="minusMenu(item1)"></u-number-box>
-										</view>
+									<view>
+										<u-number-box :key="'menu-nb-' + item1.productKey" :min="0" :max="100" disabled-input
+											:value="item1.value" :long-press="false" color="#fff"
+											@plus="onMenuPlus(item1.productKey)" @minus="onMenuMinus(item1.productKey)"></u-number-box>
 									</view>
 								</view>
 							</view>
 						</view>
 					</view>
-					<u-gap height="200" bg-color="#FAFAFA"></u-gap>
-				</scroll-view>
-			</block>
+				</view>
+				<u-gap height="200" bg-color="#FAFAFA"></u-gap>
+			</scroll-view>
 		</view>
 		<!-- menu end -->
 
@@ -98,7 +96,7 @@
 				</view>
 				<u-gap height="80"></u-gap>
 				<!-- menulist -->
-				<view class="menulist" v-for="(item, index) in SelectMenu" :key="index">
+				<view class="menulist" v-for="(item, index) in visibleSelectMenu" :key="item.productKey">
 					<image class="item-menu-images" :src="assetUrl(item.icon)" mode="aspectFill"></image>
 					<view class="item-menu-name">
 						<text class="item-menu-name__name">{{item.name}}</text>
@@ -111,9 +109,14 @@
 								{{item.price}}
 							</view>
 							<view>
-								<u-number-box :min="0" :max="100" disabled-input v-model="item.value"
-									:long-press="false" color="#fff" @plus="plusMenu(item)"
-									@minus="minusMenu(item)"></u-number-box>
+								<view class="popup-stepper">
+									<view class="popup-stepper__btn popup-stepper__btn--minus"
+										:class="{ 'popup-stepper__btn--disabled': getProductCount(item.productKey) <= 0 }"
+										@click="onMenuMinus(item.productKey)">-</view>
+									<text class="popup-stepper__count">{{ getProductCount(item.productKey) }}</text>
+									<view class="popup-stepper__btn popup-stepper__btn--plus"
+										@click="onMenuPlus(item.productKey)">+</view>
+								</view>
 							</view>
 						</view>
 					</view>
@@ -141,7 +144,10 @@
 				subList: [{ name: '堂食' }, { name: '外卖' }],
 				subCurrent: 0,
 				bannerList: [],
-				loading: true
+				loading: true,
+				hasLoaded: false,
+				currentFoods: [],
+				cartDebug: true
 			}
 		},
 		onUnload() {
@@ -150,12 +156,26 @@
 		onShow() {
 			this.subCurrent = uni.getStorageSync('subCurrent') || 0;
 			// 页面每次展示时刷新菜单，确保管理端上下架后用户端可见
-			this.loadMenuData();
+			if (this.hasLoaded) this.loadMenuData();
 		},
 		async onLoad() {
 			await this.loadMenuData();
+			this.hasLoaded = true;
+		},
+		computed: {
+			currentTabName() {
+				const tab = this.tabbar[this.current];
+				return tab ? tab.name : '';
+			},
+			visibleSelectMenu() {
+				return this.SelectMenu;
+			}
 		},
 		methods: {
+			/** 下拉刷新：重新拉取分类、商品、轮播并渲染 */
+			loadData() {
+				return this.loadMenuData();
+			},
 			async loadMenuData() {
 				this.loading = true;
 				this.bannerList = [this.assetUrl('/static/menu/banner-1.jpg')];
@@ -174,24 +194,39 @@
 						uni.showToast({ title: '菜单数据为空或接口异常', icon: 'none' });
 					}
 
-					const prodList = products.map(p => ({
-						id: p.id,
+					const prodList = products.map((p, idx) => {
+						const normalizedId = p.id != null ? p.id : p.productId;
+						return {
+						id: normalizedId,
+						productId: normalizedId,
+						productKey: normalizedId != null
+							? `pid-${normalizedId}-${idx}`
+							: `tmp-${idx}-${p.name || 'product'}`,
 						name: p.name,
 						desc: p.description || '',
 						icon: this.assetUrl(p.image || ''),
 						price: (p.currentPrice != null ? p.currentPrice : p.originalPrice) || 0,
 						value: 0,
 						categoryId: p.categoryId
-					}));
+					}});
+
+					// 使用非响应式缓存存储完整商品映射，避免 setData 一次性传输过大
+					const productsByCategory = {};
+					for (const p of prodList) {
+						const categoryId = p.categoryId;
+						if (!productsByCategory[categoryId]) productsByCategory[categoryId] = [];
+						const { categoryId: _ignore, ...rest } = p;
+						productsByCategory[categoryId].push(rest);
+					}
+					this._productsByCategory = productsByCategory;
+
 					this.tabbar = categories.map(c => ({
 						id: c.id,
 						name: c.name,
-						image: this.assetUrl(c.icon || c.image || ''),
-						foods: prodList.filter(f => f.categoryId === c.id).map(f => {
-							const { categoryId, ...rest } = f;
-							return rest;
-						})
+						image: this.assetUrl(c.icon || c.image || '')
 					}));
+					if (this.current >= this.tabbar.length) this.current = 0;
+					this.applyCurrentFoods();
 
 					// banner 单独容错，不阻断菜单加载
 					if (banners.length) {
@@ -204,26 +239,115 @@
 					this.loading = false;
 				}
 			},
+			applyCurrentFoods() {
+				const tab = this.tabbar[this.current];
+				const categoryId = tab ? tab.id : null;
+				const source = (this._productsByCategory && categoryId != null)
+					? (this._productsByCategory[categoryId] || [])
+					: [];
+				this.currentFoods = source;
+			},
 			subChange(param) {
 				this.subCurrent = param;
 				uni.setStorageSync('subCurrent', param);
 			},
-			// addvariety
-			plusMenu(param) {
-				this.menuNum++;
-				this.menuPrice += Number(param.price);
-
-				let found = this.SelectMenu.find(product => product.id == param.id);
-				if (!found) {
-					this.SelectMenu.push(param);
-				}
+			getCartSnapshot() {
+				const categoryMap = this._productsByCategory || {};
+				const rows = [];
+				Object.keys(categoryMap).forEach((key) => {
+					const list = categoryMap[key] || [];
+					list.forEach((product) => {
+						rows.push({
+							productKey: product.productKey,
+							id: product.id,
+							name: product.name,
+							value: Number(product.value || 0),
+							categoryId: product.categoryId
+						});
+					});
+				});
+				return rows;
 			},
-			// deletevariety
-			minusMenu(param) {
-				let product = this.SelectMenu.find(product => product.id == param.id);
-				if (product) {
-					this.menuNum--;
-					this.menuPrice -= Number(product.price);
+			logCartDebug(action, payload = {}) {
+				if (!this.cartDebug) return;
+				const logPayload = {
+					menuNum: this.menuNum,
+					menuPrice: this.menuPrice,
+					selectMenuKeys: this.SelectMenu.map(item => item.productKey),
+					...payload
+				};
+				console.log(`[menu-cart-debug] ${action} ${JSON.stringify(logPayload)}`);
+			},
+			onMenuPlus(productKey) {
+				const beforeCount = this.getProductCount(productKey);
+				const beforeSnapshot = this.getCartSnapshot();
+				const current = this.getProductCount(productKey);
+				this.updateProductCount(productKey, current + 1);
+				this.syncCartState();
+				this.logCartDebug('plus', {
+					productKey,
+					beforeCount,
+					afterCount: this.getProductCount(productKey),
+					beforeSnapshot,
+					afterSnapshot: this.getCartSnapshot()
+				});
+			},
+			onMenuMinus(productKey) {
+				const current = this.getProductCount(productKey);
+				if (current <= 0) return;
+				const beforeCount = current;
+				const beforeSnapshot = this.getCartSnapshot();
+				this.updateProductCount(productKey, current - 1);
+				this.syncCartState();
+				this.logCartDebug('minus', {
+					productKey,
+					beforeCount,
+					afterCount: this.getProductCount(productKey),
+					beforeSnapshot,
+					afterSnapshot: this.getCartSnapshot()
+				});
+			},
+			getProductCount(productKey) {
+				const categoryMap = this._productsByCategory || {};
+				for (const key of Object.keys(categoryMap)) {
+					const list = categoryMap[key] || [];
+					const found = list.find(product => product.productKey === productKey);
+					if (found) return Number(found.value) || 0;
+				}
+				return 0;
+			},
+			updateProductCount(productKey, nextValue) {
+				const safeValue = Math.max(0, Number(nextValue) || 0);
+				const categoryMap = this._productsByCategory || {};
+				Object.keys(categoryMap).forEach((key) => {
+					const list = categoryMap[key] || [];
+					list.forEach((product) => {
+						if (product.productKey === productKey) {
+							product.value = safeValue;
+						}
+					});
+				});
+			},
+			syncCartState() {
+				const nextSelectMenu = [];
+				const categoryMap = this._productsByCategory || {};
+				Object.keys(categoryMap).forEach((key) => {
+					const list = categoryMap[key] || [];
+					list.forEach((product) => {
+						if (Number(product.value) > 0) {
+							nextSelectMenu.push(product);
+						}
+					});
+				});
+				this.SelectMenu = nextSelectMenu;
+
+				this.menuNum = this.SelectMenu.reduce((sum, item) => sum + Number(item.value || 0), 0);
+				this.menuPrice = this.SelectMenu.reduce(
+					(sum, item) => sum + Number(item.value || 0) * Number(item.price || 0),
+					0
+				);
+				if (this.PopupShow && this.SelectMenu.length === 0) {
+					this.PopupShow = false;
 				}
 			},
 			// goSettle
@@ -249,11 +373,13 @@
 			},
 			// clearshoppingCar
 			clickEmptyShop() {
-				// menuNuminit
-				this.SelectMenu.forEach(food => {
-					food.value = 0;
+				const categoryMap = this._productsByCategory || {};
+				Object.keys(categoryMap).forEach((key) => {
+					const list = categoryMap[key] || [];
+					list.forEach((food) => {
+						food.value = 0;
+					});
 				});
-				//init
 				this.SelectMenu = [];
 				this.PopupShow = false;
 				this.menuNum = 0;
@@ -261,16 +387,16 @@
 			},
 			// popup
 			MenuPopup() {
+				this.syncCartState();
 				if (this.menuNum != 0 && this.menuPrice != 0) {
 					this.PopupShow = true;
-					// init
-					this.SelectMenu = this.SelectMenu.filter(item => item.value !== 0);
 				}
 			},
 			// clickLstMenuTabs
 			async swichMenu(index) {
 				if (index == this.current) return;
 				this.current = index;
+				this.applyCurrentFoods();
 				if (this.menuHeight == 0 || this.menuItemHeight == 0) {
 					await this.getElRect('menu-scroll-view', 'menuHeight');
 					await this.getElRect('u-tab-item', 'menuItemHeight');
@@ -278,18 +404,19 @@
 				this.scrollTop = index * this.menuItemHeight + this.menuItemHeight / 2 - this.menuHeight / 2;
 			},
 			getElRect(elClass, dataVal) {
-				new Promise((resolve, reject) => {
+				return new Promise((resolve) => {
 					const query = uni.createSelectorQuery().in(this);
 					query.select('.' + elClass).fields({
 						size: true
 					}, res => {
 						if (!res) {
 							setTimeout(() => {
-								this.getElRect(elClass);
+								this.getElRect(elClass, dataVal).then(resolve);
 							}, 10);
 							return;
 						}
 						this[dataVal] = res.height;
+						resolve(res);
 					}).exec();
 				})
 			}
@@ -571,5 +698,43 @@
 	.menulist {
 		display: flex;
 		margin-bottom: 30rpx;
+	}
+
+	.popup-stepper {
+		display: flex;
+		align-items: center;
+	}
+
+	.popup-stepper__btn {
+		width: 40rpx;
+		height: 40rpx;
+		line-height: 40rpx;
+		text-align: center;
+		border-radius: 50%;
+		font-size: 30rpx;
+		font-weight: bold;
+	}
+
+	.popup-stepper__btn--minus {
+		color: #fff;
+		background: #ee2f37;
+	}
+
+	.popup-stepper__btn--minus.popup-stepper__btn--disabled {
+		background: #f4f4f5;
+		color: #d3d4d6;
+	}
+
+	.popup-stepper__btn--plus {
+		color: #fff;
+		background: #ee2f37;
+	}
+
+	.popup-stepper__count {
+		min-width: 34rpx;
+		text-align: center;
+		margin: 0 12rpx;
+		color: #303133;
+		font-size: 28rpx;
 	}
 </style>

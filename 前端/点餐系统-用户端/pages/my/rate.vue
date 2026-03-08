@@ -13,7 +13,7 @@
             v-for="(item, index) in 5"
             :key="index"
             class="rate-star"
-            @click="setScore(index + 1)"
+            @tap="setScore(index + 1)"
           >
             <u-icon
               :name="index < score ? 'star-fill' : 'star'"
@@ -32,7 +32,7 @@
             :key="item"
             class="rate-tag"
             :class="{ 'rate-tag--active': selectedTags.includes(item) }"
-            @click="toggleTag(item)"
+            @tap="toggleTag(item)"
           >
             {{ item }}
           </view>
@@ -44,9 +44,11 @@
       <u-button
         type="primary"
         shape="circle"
+        :loading="submitting"
+        :disabled="submitting"
         @click="handleSubmit"
       >
-        提交评价
+        {{ submitting ? '提交中...' : '提交评价' }}
       </u-button>
     </view>
 
@@ -87,6 +89,8 @@
 </template>
 
 <script>
+import { submitReview } from '@/common/api.js'
+
 export default {
   name: 'RatePage',
   data() {
@@ -97,7 +101,8 @@ export default {
       selectedTags: [],
       showHighScoreModal: false,
       showLowScoreModal: false,
-      showShareButton: false
+      showShareButton: false,
+      submitting: false
     }
   },
   onLoad(options) {
@@ -139,7 +144,8 @@ export default {
         this.selectedTags.push(tag)
       }
     },
-    handleSubmit() {
+    async handleSubmit() {
+      if (this.submitting) return
       if (!this.score) {
         uni.showToast({
           title: '请先选择评分',
@@ -147,10 +153,31 @@ export default {
         })
         return
       }
-      if (this.score >= 4) {
-        this.showHighScoreModal = true
-      } else {
-        this.showLowScoreModal = true
+
+      this.submitting = true
+      try {
+        if (this.orderId) {
+          const selectedTags = [...this.selectedTags]
+          await submitReview(this.orderId, {
+            rating: this.score,
+            tags: selectedTags,
+            content: selectedTags.join('、') || (this.score >= 4 ? '好评' : '待改进'),
+            images: []
+          })
+        }
+
+        if (this.score >= 4) {
+          this.showHighScoreModal = true
+        } else {
+          this.showLowScoreModal = true
+        }
+      } catch (e) {
+        uni.showToast({
+          title: e.message || '提交失败，请稍后重试',
+          icon: 'none'
+        })
+      } finally {
+        this.submitting = false
       }
     },
     goFeedback() {

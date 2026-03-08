@@ -167,7 +167,7 @@
             >
               <el-image
                 v-if="form.coverImage"
-                :src="form.coverImage"
+                :src="getAssetUrl(form.coverImage)"
                 class="cover-preview"
                 fit="cover"
               />
@@ -210,11 +210,11 @@
               style="width: 100%"
             />
           </el-form-item>
-          <el-form-item label="适用范围" prop="targetScope">
+          <el-form-item label="参与条件" prop="targetScope">
             <el-radio-group v-model="form.targetScope">
-              <el-radio value="all">全场通用</el-radio>
-              <el-radio value="category">指定分类</el-radio>
-              <el-radio value="product">指定商品</el-radio>
+              <el-radio value="all">无条件参与</el-radio>
+              <el-radio value="category">需购买指定分类</el-radio>
+              <el-radio value="product">需购买指定商品</el-radio>
             </el-radio-group>
           </el-form-item>
           <el-form-item v-if="form.targetScope === 'category'" label="选择分类">
@@ -227,26 +227,33 @@
               <el-option v-for="p in productOptions" :key="p.id" :label="p.name" :value="p.id" />
             </el-select>
           </el-form-item>
-          <el-form-item label="活动规则">
-            <div class="rules-editor">
-              <div v-for="(rule, idx) in form.rules" :key="idx" class="rule-row">
-                <el-input v-model="rule.description" placeholder="规则描述，如：每日 22:00 后下单即享" style="flex: 1" />
-                <el-input-number
-                  v-model="rule.minSpend"
-                  :min="0"
-                  :precision="0"
-                  placeholder="最低消费"
-                  controls-position="right"
-                  style="width: 130px; margin-left: 8px"
-                />
-                <el-button link type="danger" @click="removeRule(idx)" style="margin-left: 4px">
-                  <el-icon><Delete /></el-icon>
-                </el-button>
-              </div>
-              <el-button type="primary" link @click="addRule">
-                <el-icon><Plus /></el-icon> 添加规则
-              </el-button>
-            </div>
+          <el-form-item label="最低消费">
+            <el-input-number v-model="form.minSpend" :min="0" :precision="2" :step="1" />
+            <span style="margin-left: 8px; color: #999; font-size: 13px">元，0 或空表示无门槛</span>
+          </el-form-item>
+          <el-form-item label="每人参与次数">
+            <el-input-number v-model="form.perUserLimit" :min="1" :max="9999" />
+            <span style="margin-left: 8px; color: #999; font-size: 13px">每位用户最多参与的次数</span>
+          </el-form-item>
+          <el-form-item label="总参与上限">
+            <el-input-number v-model="form.maxParticipants" :min="0" :max="9999999" />
+            <span style="margin-left: 8px; color: #999; font-size: 13px">0 表示不限人数</span>
+          </el-form-item>
+          <el-form-item label="活动规则说明">
+            <el-input
+              v-model="form.ruleDescription"
+              type="textarea"
+              :rows="4"
+              maxlength="500"
+              show-word-limit
+              placeholder="向用户展示的活动规则说明，如：每日22:00后下单即享，仅限堂食等"
+            />
+          </el-form-item>
+          <el-form-item label="立即上架">
+            <el-switch v-model="form.isActive" />
+            <span style="margin-left: 8px; color: #999; font-size: 13px">
+              {{ form.isActive ? '发布后用户端可见' : '存为草稿，后续手动上架' }}
+            </span>
           </el-form-item>
         </div>
 
@@ -254,15 +261,19 @@
         <div v-show="activeStep === 2">
           <el-form-item label="奖励类型" prop="rewardType">
             <el-radio-group v-model="form.reward.type" @change="onRewardTypeChange">
-              <el-radio-button value="coupon">赠送优惠券</el-radio-button>
-              <el-radio-button value="points">赠送积分</el-radio-button>
-              <el-radio-button value="gift_product">赠送菜品</el-radio-button>
-              <el-radio-button value="discount_rate">全场折扣</el-radio-button>
+              <el-radio-button v-for="opt in currentRewardOptions" :key="opt.value" :value="opt.value">
+                {{ opt.label }}
+              </el-radio-button>
             </el-radio-group>
           </el-form-item>
           <el-form-item v-if="form.reward.type === 'coupon'" label="关联优惠券">
             <el-select v-model="form.reward.couponId" placeholder="选择优惠券" style="width: 100%">
-              <el-option v-for="c in couponOptions" :key="c.id" :label="c.name" :value="c.id" />
+              <el-option
+                v-for="c in couponOptions"
+                :key="c.id"
+                :label="`${c.name}（剩余${Math.max((c.totalCount || 0) - (c.claimedCount || 0), 0)}）`"
+                :value="c.id"
+              />
             </el-select>
           </el-form-item>
           <el-form-item v-if="form.reward.type === 'points'" label="赠送积分">
@@ -277,14 +288,31 @@
             <el-slider v-model="discountPercent" :min="10" :max="99" :step="1" show-input style="padding-right: 16px" />
             <div class="form-tip">当前设置：{{ discountPercent / 10 }} 折（即 {{ discountPercent }}%）</div>
           </el-form-item>
+          <el-form-item v-if="showRewardScope" label="奖励适用范围">
+            <el-radio-group v-model="form.reward.rewardScope">
+              <el-radio value="all">全场可用</el-radio>
+              <el-radio value="category">指定分类可用</el-radio>
+              <el-radio value="product">指定商品可用</el-radio>
+            </el-radio-group>
+          </el-form-item>
+          <el-form-item v-if="showRewardScope && form.reward.rewardScope === 'category'" label="奖励指定分类">
+            <el-select v-model="form.reward.rewardTargetIds" multiple placeholder="选择分类" style="width: 100%">
+              <el-option v-for="cat in categoryOptions" :key="cat.id" :label="cat.name" :value="cat.id" />
+            </el-select>
+          </el-form-item>
+          <el-form-item v-if="showRewardScope && form.reward.rewardScope === 'product'" label="奖励指定商品">
+            <el-select v-model="form.reward.rewardTargetIds" multiple filterable placeholder="选择商品" style="width: 100%">
+              <el-option v-for="p in productOptions" :key="p.id" :label="p.name" :value="p.id" />
+            </el-select>
+          </el-form-item>
           <el-form-item label="奖励描述" prop="rewardDesc">
             <el-input v-model="form.reward.description" placeholder="简要描述奖励内容，将展示给用户" maxlength="60" show-word-limit />
           </el-form-item>
-          <el-form-item label="立即上架">
-            <el-switch v-model="form.isActive" />
-            <span style="margin-left: 8px; color: #999; font-size: 13px">
-              {{ form.isActive ? '发布后用户端可见' : '存为草稿，后续手动上架' }}
-            </span>
+          <el-form-item label="发放方式">
+            <el-radio-group v-model="form.fulfillMode">
+              <el-radio value="instant">立即发放（参与即得）</el-radio>
+              <el-radio value="order_bind">下单生效（满足条件时自动应用）</el-radio>
+            </el-radio-group>
           </el-form-item>
         </div>
       </el-form>
@@ -304,7 +332,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, computed, onMounted } from 'vue'
+import { ref, reactive, computed, onMounted, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Search, Plus, Delete, PictureFilled } from '@element-plus/icons-vue'
 import {
@@ -315,14 +343,14 @@ import {
   toggleCampaignActive,
   campaignTypeMap,
   campaignStatusMap,
+  allowedRewardTypes,
   getCoupons,
   type Campaign,
   type CampaignType,
   type CampaignStatus,
-  type CampaignRule,
   type Coupon,
 } from '@/api/marketing'
-import { mockCategories, mockProducts } from '@/api/mock'
+import { getCategories, getProducts } from '@/api/product'
 import { getAssetUrl } from '@/utils/assetUrl'
 
 const loading = ref(false)
@@ -391,8 +419,8 @@ const activeStep = ref(0)
 const presetTags = ['火热', '夜宵', '限时', '新品', '学生', '家庭']
 const customTag = ref('')
 
-const categoryOptions = ref(mockCategories)
-const productOptions = ref(mockProducts)
+const categoryOptions = ref<{ id: string; name: string }[]>([])
+const productOptions = ref<{ id: string; name: string }[]>([])
 const couponOptions = ref<Coupon[]>([])
 
 const defaultReward = () => ({
@@ -402,6 +430,8 @@ const defaultReward = () => ({
   giftProductId: '',
   giftProductName: '',
   discountRate: 0.88,
+  rewardScope: 'all' as 'all' | 'category' | 'product',
+  rewardTargetIds: [] as string[],
   description: '',
 })
 
@@ -415,7 +445,12 @@ const form = reactive({
   timeRange: [] as string[],
   targetScope: 'all' as 'all' | 'category' | 'product',
   targetIds: [] as string[],
-  rules: [] as CampaignRule[],
+  rules: [] as any[],
+  perUserLimit: 1,
+  maxParticipants: 0,
+  minSpend: null as number | null,
+  fulfillMode: 'instant' as 'instant' | 'order_bind',
+  ruleDescription: '',
   reward: defaultReward(),
   isActive: true,
 })
@@ -447,6 +482,11 @@ function resetForm() {
   form.targetScope = 'all'
   form.targetIds = []
   form.rules = []
+  form.perUserLimit = 1
+  form.maxParticipants = 0
+  form.minSpend = null
+  form.fulfillMode = 'instant'
+  form.ruleDescription = ''
   Object.assign(form.reward, defaultReward())
   form.isActive = true
 }
@@ -468,9 +508,18 @@ function openEditDialog(row: Campaign) {
   form.sort = row.sort
   form.timeRange = [row.startTime, row.endTime]
   form.targetScope = row.targetScope
-  form.targetIds = [...row.targetIds]
-  form.rules = row.rules.map(r => ({ ...r }))
+  form.targetIds = (row.targetIds || []).map((id: any) => String(id))
+  form.rules = Array.isArray(row.rules) ? row.rules.map(r => ({ ...r })) : []
+  form.perUserLimit = Number((row as any).perUserLimit || 1)
+  form.maxParticipants = Number((row as any).maxParticipants || 0)
+  form.minSpend = (row as any).minSpend != null ? Number((row as any).minSpend) : null
+  form.fulfillMode = ((row as any).fulfillMode || 'instant') as 'instant' | 'order_bind'
+  form.ruleDescription = (row as any).ruleDescription || ''
   Object.assign(form.reward, row.reward)
+  form.reward.rewardScope = ((row.reward as any)?.rewardScope || 'all') as 'all' | 'category' | 'product'
+  form.reward.rewardTargetIds = Array.isArray((row.reward as any)?.rewardTargetIds)
+    ? (row.reward as any).rewardTargetIds.map((id: any) => String(id))
+    : []
   form.isActive = row.isActive
   if (row.reward.type === 'discount_rate' && row.reward.discountRate) {
     discountPercent.value = Math.round(row.reward.discountRate * 100)
@@ -489,6 +538,16 @@ function handleCopy(row: Campaign) {
   form.isActive = false
 }
 
+const currentRewardOptions = computed(() => allowedRewardTypes[form.type] || allowedRewardTypes.custom)
+const showRewardScope = computed(() => form.reward.type === 'coupon' || form.reward.type === 'discount_rate')
+watch(() => form.type, () => {
+  const allowed = currentRewardOptions.value.map(o => o.value)
+  if (!allowed.includes(form.reward.type as any)) {
+    form.reward.type = allowed[0] as any
+    onRewardTypeChange()
+  }
+})
+
 function nextStep() {
   if (activeStep.value === 0) {
     formRef.value?.validateField(['title', 'subtitle', 'type'], (valid: boolean) => {
@@ -501,20 +560,18 @@ function nextStep() {
   }
 }
 
-function addRule() {
-  form.rules.push({ description: '', minSpend: 0, timeRange: '', applicableDays: [] })
-}
-
-function removeRule(idx: number) {
-  form.rules.splice(idx, 1)
-}
-
 function onRewardTypeChange() {
+  const allowed = currentRewardOptions.value.map(o => o.value)
+  if (!allowed.includes(form.reward.type as any)) {
+    form.reward.type = allowed[0] as any
+  }
   form.reward.couponId = ''
   form.reward.points = 0
   form.reward.giftProductId = ''
   form.reward.giftProductName = ''
   form.reward.discountRate = 0.88
+  form.reward.rewardScope = 'all'
+  form.reward.rewardTargetIds = []
   form.reward.description = ''
   discountPercent.value = 88
 }
@@ -525,9 +582,15 @@ function onGiftProductChange(val: string) {
 }
 
 function handleCoverChange(file: any) {
-  if (file?.raw) {
-    form.coverImage = URL.createObjectURL(file.raw)
+  if (!file?.raw) return
+  const reader = new FileReader()
+  reader.onload = () => {
+    form.coverImage = String(reader.result || '')
   }
+  reader.onerror = () => {
+    ElMessage.error('封面图读取失败')
+  }
+  reader.readAsDataURL(file.raw)
 }
 
 async function handleSubmit() {
@@ -556,8 +619,16 @@ async function handleSubmit() {
     endTime: form.timeRange[1],
     targetScope: form.targetScope,
     targetIds: form.targetScope === 'all' ? [] : form.targetIds,
-    rules: form.rules.filter(r => r.description),
-    reward: { ...form.reward },
+    rules: [],
+    perUserLimit: form.perUserLimit,
+    maxParticipants: form.maxParticipants,
+    minSpend: form.minSpend,
+    fulfillMode: form.fulfillMode,
+    ruleDescription: form.ruleDescription,
+    reward: {
+      ...form.reward,
+      rewardTargetIds: form.reward.rewardScope === 'all' ? [] : form.reward.rewardTargetIds,
+    } as any,
     isActive: form.isActive,
   }
 
@@ -595,9 +666,30 @@ async function loadCoupons() {
   } catch { /* ignore */ }
 }
 
+async function loadCategoryAndProducts() {
+  try {
+    const [cats, productsRes] = await Promise.all([
+      getCategories(),
+      getProducts({ page: 1, pageSize: 500 }),
+    ])
+    categoryOptions.value = (cats || []).map((c: any) => ({
+      id: String(c.id),
+      name: c.name,
+    }))
+    productOptions.value = (productsRes?.list || []).map((p: any) => ({
+      id: String(p.id),
+      name: p.name,
+    }))
+  } catch {
+    categoryOptions.value = []
+    productOptions.value = []
+  }
+}
+
 onMounted(() => {
   loadData()
   loadCoupons()
+  loadCategoryAndProducts()
 })
 </script>
 

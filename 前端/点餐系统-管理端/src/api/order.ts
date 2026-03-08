@@ -58,6 +58,26 @@ export interface Review {
   createdAt: string
 }
 
+function toStringArray(value: unknown): string[] {
+  if (Array.isArray(value)) return value.filter(Boolean).map((v) => String(v))
+  if (typeof value !== 'string') return []
+  const s = value.trim()
+  if (!s) return []
+  if (s.startsWith('[') && s.endsWith(']')) {
+    try {
+      const parsed = JSON.parse(s)
+      return Array.isArray(parsed) ? parsed.filter(Boolean).map((v) => String(v)) : []
+    } catch {
+      return s
+        .slice(1, -1)
+        .split(',')
+        .map((x) => x.trim().replace(/^['"]|['"]$/g, ''))
+        .filter(Boolean)
+    }
+  }
+  return s.split(',').map((x) => x.trim()).filter(Boolean)
+}
+
 export function getOrders(params: OrderQuery) {
   if (MOCK_MODE) {
     let filtered = [...mockOrders]
@@ -130,7 +150,14 @@ export function getReviews(params: PageQuery & { rating?: number; isFeatured?: b
   }
   return request.get<any, PageResult<Review>>('/reviews', { params }).then((res) => ({
     ...res,
-    list: (res?.list || []).map((item: any) => ({ ...item, isFeatured: toBool(item?.isFeatured) })),
+    list: (res?.list || []).map((item: any) => ({
+      ...item,
+      userName: item?.userName || `用户#${item?.userId ?? '-'}`,
+      userAvatar: item?.userAvatar || '',
+      tags: toStringArray(item?.tags),
+      images: toStringArray(item?.images),
+      isFeatured: toBool(item?.isFeatured),
+    })),
   }))
 }
 

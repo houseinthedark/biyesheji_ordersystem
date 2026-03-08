@@ -5,9 +5,13 @@ import org.example.ordersystem.common.Result;
 import org.example.ordersystem.common.annotation.RequireUser;
 import org.example.ordersystem.common.constant.RoleConstant;
 import org.example.ordersystem.common.util.ImageDataUriResolver;
+import org.example.ordersystem.common.util.ImageStorageService;
+import org.example.ordersystem.common.util.MenuImagePathResolver;
 import org.example.ordersystem.common.util.RequestValueUtil;
 import org.example.ordersystem.common.util.JwtUtil;
+import org.example.ordersystem.entity.MemberLevelConfig;
 import org.example.ordersystem.entity.User;
+import org.example.ordersystem.mapper.MemberLevelConfigMapper;
 import org.example.ordersystem.service.UserService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
@@ -34,6 +38,12 @@ public class UserAuthController {
     private JwtUtil jwtUtil;
     @Autowired
     private ImageDataUriResolver imageDataUriResolver;
+    @Autowired
+    private MenuImagePathResolver menuImagePathResolver;
+    @Autowired
+    private ImageStorageService imageStorageService;
+    @Autowired
+    private MemberLevelConfigMapper memberLevelConfigMapper;
 
     /**
      * 模拟发送登录验证码（仅校验手机号格式）
@@ -85,6 +95,7 @@ public class UserAuthController {
             user = new User();
             user.setPhone(phone);
             user.setNickname("用户" + phone.substring(phone.length() - 6));
+            user.setAvatar(menuImagePathResolver.defaultUserAvatar());
             user.setLevel(1); // 默认青铜
             user.setCurrentExp(0);
             user.setNextLevelExp(100);
@@ -116,7 +127,10 @@ public class UserAuthController {
         userInfo.put("phone", user.getPhone());
         userInfo.put("nickname", user.getNickname());
         userInfo.put("name", user.getNickname());
-        userInfo.put("avatar", imageDataUriResolver.normalize(user.getAvatar()));
+        userInfo.put("avatar", imageDataUriResolver.normalize(
+                menuImagePathResolver.resolveUserAvatar(user.getAvatar()),
+                menuImagePathResolver.defaultUserAvatar()
+        ));
         userInfo.put("gender", user.getGender() != null ? user.getGender() : 0);
         userInfo.put("birthday", user.getBirthday());
         userInfo.put("level", user.getLevel());
@@ -143,12 +157,20 @@ public class UserAuthController {
         userInfo.put("phone", user.getPhone());
         userInfo.put("nickname", user.getNickname());
         userInfo.put("name", user.getNickname());
-        userInfo.put("avatar", imageDataUriResolver.normalize(user.getAvatar()));
+        userInfo.put("avatar", imageDataUriResolver.normalize(
+                menuImagePathResolver.resolveUserAvatar(user.getAvatar()),
+                menuImagePathResolver.defaultUserAvatar()
+        ));
         userInfo.put("gender", user.getGender() != null ? user.getGender() : 0);
         userInfo.put("birthday", user.getBirthday());
-        userInfo.put("level", user.getLevel());
-        userInfo.put("currentExp", user.getCurrentExp() != null ? user.getCurrentExp() : 0);
-        userInfo.put("nextLevelExp", user.getNextLevelExp() != null ? user.getNextLevelExp() : 100);
+        int exp = user.getCurrentExp() != null ? user.getCurrentExp() : 0;
+        int level = exp >= 1000 ? 3 : exp >= 500 ? 2 : exp >= 1 ? 1 : 0;
+        userInfo.put("level", level);
+        userInfo.put("currentExp", exp);
+        userInfo.put("nextLevelExp", 1000);
+        MemberLevelConfig currentConfig = memberLevelConfigMapper.selectByLevel(level > 0 ? level : 1);
+        String levelName = currentConfig != null ? currentConfig.getName() : null;
+        userInfo.put("levelName", levelName != null ? levelName : (level >= 3 ? "黑金" : level >= 2 ? "黄金" : "青铜"));
         userInfo.put("points", user.getPoints());
         userInfo.put("balance", user.getBalance());
         userInfo.put("totalRecharge", user.getTotalRecharge());
@@ -172,7 +194,8 @@ public class UserAuthController {
             user.setNickname(params.get("nickname") != null ? params.get("nickname").toString().trim() : null);
         }
         if (params.containsKey("avatar")) {
-            user.setAvatar(params.get("avatar") != null ? params.get("avatar").toString() : null);
+            String rawAvatar = params.get("avatar") != null ? params.get("avatar").toString() : null;
+            user.setAvatar(imageStorageService.saveBase64ImageIfNeeded(rawAvatar, "user-avatar"));
         }
         if (params.containsKey("gender")) {
             Integer gender = RequestValueUtil.toInteger(params.get("gender"));

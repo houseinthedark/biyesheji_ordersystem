@@ -16,6 +16,7 @@
                 :end-val="walletInfo.balance"
                 :decimals="2"
                 duration="800"
+                color="#ffffff"
               />
             </view>
           </view>
@@ -158,7 +159,7 @@
 </template>
 
 <script>
-import { getWalletBalance, getRechargePackages, recharge as apiRecharge } from '@/common/api.js';
+import { getWalletBalance, getRechargePackages } from '@/common/api.js';
 export default {
   name: 'WalletIndex',
   data() {
@@ -221,6 +222,10 @@ export default {
     }
   },
   methods: {
+    /** 下拉刷新：重新拉取余额与充值档位并渲染 */
+    loadData() {
+      return Promise.all([this.loadBalance(), this.loadPackages()]);
+    },
     async loadBalance() {
       try {
         const data = await getWalletBalance()
@@ -269,16 +274,15 @@ export default {
         uni.showToast({ title: '请先选择金额并勾选协议', icon: 'none' })
         return
       }
-      this.paying = true
-      try {
-        await apiRecharge(this.payAmount)
-        await this.loadBalance()
-        uni.showToast({ title: '充值成功', icon: 'success' })
-      } catch (e) {
-        uni.showToast({ title: e.message || '充值失败', icon: 'none' })
-      } finally {
-        this.paying = false
-      }
+      const amount = Number(this.payAmount || 0).toFixed(2)
+      const giftAmount = Number(this.bonusAmount || 0).toFixed(2)
+      const arriveAmount = Number(this.totalArrive || 0).toFixed(2)
+      uni.navigateTo({
+        url: '/subPack/index/payMethod?scene=recharge'
+          + '&amount=' + encodeURIComponent(amount)
+          + '&giftAmount=' + encodeURIComponent(giftAmount)
+          + '&arriveAmount=' + encodeURIComponent(arriveAmount)
+      })
     },
     goHistory() {
       uni.navigateTo({
@@ -306,7 +310,7 @@ export default {
 <style scoped lang="scss">
 .wallet-page {
   min-height: 100vh;
-  background-color: #f5f7fa;
+  background-color: #f5f2ef;
   padding-bottom: 180rpx;
 }
 
@@ -318,9 +322,7 @@ export default {
 
   &__bg {
     height: 220rpx;
-    background: radial-gradient(circle at 0 0, #ffcc80, transparent 55%),
-      radial-gradient(circle at 100% 100%, #ffe082, transparent 55%),
-      linear-gradient(135deg, #212121 0%, #424242 40%, #ff9800 100%);
+    background: linear-gradient(135deg, #2c2c2c 0%, #3d3d3d 100%);
   }
 
   &__content {
@@ -343,7 +345,7 @@ export default {
 
   &__label {
     font-size: 24rpx;
-    color: #ffe0b2;
+    color: #e8e4df;
     margin-bottom: 6rpx;
   }
 
@@ -372,7 +374,7 @@ export default {
 
   &__meta-label {
     font-size: 22rpx;
-    color: #ffecb3;
+    color: rgba(255, 255, 255, 0.75);
     margin-bottom: 4rpx;
   }
 
@@ -396,7 +398,7 @@ export default {
 
   &__id-label {
     font-size: 20rpx;
-    color: #ffecb3;
+    color: rgba(255, 255, 255, 0.7);
     margin-bottom: 2rpx;
   }
 
@@ -430,7 +432,7 @@ export default {
   &__tag {
     padding: 4rpx 12rpx;
     border-radius: 999rpx;
-    background-color: #fff3e0;
+    background-color: #f5f0e6;
     display: flex;
     align-items: center;
   }
@@ -438,7 +440,7 @@ export default {
   &__tag-text {
     margin-left: 4rpx;
     font-size: 22rpx;
-    color: #ff7043;
+    color: #4a4a4a;
   }
 
   &__subtitle {
@@ -499,7 +501,7 @@ export default {
     width: 100%;
     padding: 6rpx 8rpx;
     border-radius: 12rpx;
-    background-color: #f5f7fa;
+    background-color: #f5f2ef;
   }
 
   &__tag {
@@ -508,7 +510,7 @@ export default {
     top: 0;
     padding: 4rpx 12rpx 4rpx 10rpx;
     border-radius: 0 16rpx 0 12rpx;
-    background: linear-gradient(135deg, #ff7043, #ff5252);
+    background: linear-gradient(135deg, #3d3d3d, #4a4a4a);
   }
 
   &__tag-text {
@@ -524,8 +526,8 @@ export default {
 }
 
 .topup-card--active {
-  border-color: #ffc107;
-  background-color: #fff8e1;
+  border-color: #4a4a4a;
+  background-color: #f5f0e6;
 }
 
 .topup-card--custom .topup-card__amount {
@@ -545,12 +547,12 @@ export default {
   left: 0;
   right: 0;
   bottom: 0;
-  background: linear-gradient(180deg, rgba(245, 247, 250, 0), #f5f7fa);
+  background: linear-gradient(180deg, rgba(245, 242, 239, 0), #f5f2ef);
 }
 
 .payment-action {
   padding: 12rpx 30rpx 32rpx;
-  background-color: #f5f7fa;
+  background-color: #f5f2ef;
 
   &__agreement {
     display: flex;
@@ -564,7 +566,7 @@ export default {
   }
 
   &__link {
-    color: #ff7043;
+    color: #4a4a4a;
   }
 
   &__tip {
@@ -574,7 +576,7 @@ export default {
   }
 
   &__tip-strong {
-    color: #ff7043;
+    color: #4a4a4a;
     font-weight: 600;
   }
 

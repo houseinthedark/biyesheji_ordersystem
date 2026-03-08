@@ -38,30 +38,34 @@ public class UserCouponController {
         List<Map<String, Object>> out = new ArrayList<>();
         for (UserCoupon uc : list) {
             Coupon c = couponMapper.selectById(uc.getCouponId());
+            if (c == null) continue; // 优惠券已删除，我的优惠券中不展示
             Map<String, Object> m = new HashMap<>();
             m.put("id", uc.getId());
             m.put("couponId", uc.getCouponId());
             m.put("status", uc.getStatus());
             m.put("validStart", uc.getValidStart());
             m.put("validEnd", uc.getValidEnd());
-            if (c != null) {
-                m.put("name", c.getName());
-                m.put("type", c.getType());
-                m.put("value", c.getValue());
-                m.put("minSpend", c.getMinSpend());
-            }
+            m.put("name", c.getName());
+            m.put("type", c.getType());
+            m.put("value", c.getValue());
+            m.put("minSpend", c.getMinSpend());
             out.add(m);
         }
         return Result.success(out);
     }
 
-    @GetMapping("/available")
-    public Result<List<Coupon>> available(@RequestAttribute Long userId) {
+    /** 可领取的优惠券模板列表（领券中心用）。返回：已上架领券中心的券（channels 含 coupon_center）、或被积分商城/会员权益引用的券（用于展示面额等）。 */
+    @GetMapping("/templates")
+    public Result<List<Coupon>> templates(@RequestAttribute Long userId) {
+        LocalDate today = LocalDate.now();
         LambdaQueryWrapper<Coupon> w = new LambdaQueryWrapper<>();
         w.eq(Coupon::getIsActive, 1);
-        w.le(Coupon::getStartDate, LocalDate.now());
-        w.ge(Coupon::getEndDate, LocalDate.now());
-        w.apply("claimed_count < total_count");
+        w.and(w1 -> w1.isNull(Coupon::getStartDate).or().le(Coupon::getStartDate, today));
+        w.and(w1 -> w1.isNull(Coupon::getEndDate).or().ge(Coupon::getEndDate, today));
+        w.apply("(total_count IS NULL OR total_count = 0 OR claimed_count < total_count)");
+        w.apply("(channels IS NOT NULL AND TRIM(channels) != '' AND channels != '[]') " +
+                "OR (id IN (SELECT related_coupon_id FROM points_product WHERE is_active = 1 AND related_coupon_id IS NOT NULL)) " +
+                "OR (id IN (SELECT related_coupon_id FROM member_privilege WHERE is_active = 1 AND related_coupon_id IS NOT NULL))");
         w.orderByDesc(Coupon::getCreatedAt);
         return Result.success(couponMapper.selectList(w));
     }
@@ -70,7 +74,9 @@ public class UserCouponController {
     public Result<UserCoupon> claim(@RequestAttribute Long userId, @PathVariable Long couponId) {
         Coupon c = couponMapper.selectById(couponId);
         if (c == null || (c.getIsActive() != null && c.getIsActive() == 0)) return Result.error("优惠券不存在或已下架");
-        if (c.getClaimedCount() >= c.getTotalCount()) return Result.error("已领完");
+        int total = c.getTotalCount() != null ? c.getTotalCount() : 0;
+        int claimed = c.getClaimedCount() != null ? c.getClaimedCount() : 0;
+        if (total > 0 && claimed >= total) return Result.error("已领完");
         long count = userCouponMapper.selectCount(new LambdaQueryWrapper<UserCoupon>()
                 .eq(UserCoupon::getUserId, userId).eq(UserCoupon::getCouponId, couponId));
         if (count >= (c.getLimitPerUser() != null ? c.getLimitPerUser() : 1)) return Result.error("已达领取上限");

@@ -21,7 +21,7 @@
 						<view class="points-label">积分</view>
 						<view class="points-benefit" @click="goToMemberCenter">
 							查看我的权益
-							<u-icon name="arrow-right" size="20" color="#EE2F37"></u-icon>
+							<u-icon name="arrow-right" size="20" color="#4a4a4a"></u-icon>
 						</view>
 					</view>
 				</view>
@@ -62,7 +62,7 @@
 			<u-cell-group>
 				<u-cell-item icon="rmb-circle" title="我的钱包" @click="checkLoginStatus('wallet')"></u-cell-item>
 				<u-cell-item icon="order" title="我的订单" @click="checkLoginStatus('order')"></u-cell-item>
-				<u-cell-item icon="coupon" title="我的优惠劵" @click="checkLoginStatus('coupons')"></u-cell-item>
+				<u-cell-item icon="coupon" title="我的优惠劵" @click="checkLoginStatus('myCoupons')"></u-cell-item>
 				<u-cell-item icon="edit-pen" title="意见反馈" @click="checkLoginStatus('feedback')"></u-cell-item>
 				<u-cell-item icon="server-fill" title="接口健康检查" @click="goApiHealth"></u-cell-item>
 			</u-cell-group>
@@ -135,6 +135,10 @@
 			this.syncUserPoints();
 		},
 		methods: {
+			/** 下拉刷新：重新拉取用户信息与积分并渲染 */
+			loadData() {
+				return this.syncUserPoints();
+			},
 			checkLoginState() {
 				const isLoggedIn = uni.getStorageSync('isLoggedIn');
 				const userInfo = uni.getStorageSync('userInfo') || {};
@@ -257,6 +261,11 @@
 							url: '/pages/coupon-center/index'
 						});
 						break;
+					case 'myCoupons':
+						uni.navigateTo({
+							url: '/pages/coupon/my-coupons'
+						});
+						break;
 					case 'feedback':
 						uni.navigateTo({
 							url: '/pages/my/feedback'
@@ -278,8 +287,7 @@
 	.header {
 		&__bg {
 			height: 450rpx;
-			background-color: #1E88E5;
-			background: linear-gradient(135deg, #1E88E5 0%, #64B5F6 100%);
+			background: #2c2c2c;
 		}
 
 		&__con {
@@ -326,7 +334,7 @@
 		.points-value {
 			font-size: 48rpx;
 			font-weight: bold;
-			color: #EE2F37;
+			color: #2c2c2c;
 			margin-bottom: 8rpx;
 		}
 		
@@ -338,7 +346,7 @@
 		
 		.points-benefit {
 			font-size: 24rpx;
-			color: #EE2F37;
+			color: #4a4a4a;
 			display: flex;
 			align-items: center;
 		}
@@ -350,7 +358,7 @@
 		.login-text {
 			font-size: 34rpx;
 			font-weight: bold;
-			color: #EE2F37;
+			color: #4a4a4a;
 			margin-bottom: 8rpx;
 		}
 		

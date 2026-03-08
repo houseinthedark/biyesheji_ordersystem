@@ -128,44 +128,20 @@ const routes: RouteRecordRaw[] = [
         component: () => import('@/views/marketing/checkin.vue'),
         meta: { title: '签到配置' },
       },
-      {
-        path: 'wheel',
-        name: 'WheelConfig',
-        component: () => import('@/views/marketing/wheel.vue'),
-        meta: { title: '大转盘' },
-      },
-      {
-        path: 'referral',
-        name: 'ReferralConfig',
-        component: () => import('@/views/marketing/referral.vue'),
-        meta: { title: '邀请裂变' },
-      },
     ],
   },
   // 内容与反馈
   {
     path: '/content',
     component: DefaultLayout,
-    redirect: '/content/banner',
+    redirect: '/content/feedback',
     meta: { title: '内容管理', icon: 'PictureFilled' },
     children: [
-      {
-        path: 'banner',
-        name: 'BannerManage',
-        component: () => import('@/views/content/banner.vue'),
-        meta: { title: '装修管理' },
-      },
       {
         path: 'feedback',
         name: 'FeedbackManage',
         component: () => import('@/views/content/feedback.vue'),
         meta: { title: '意见反馈' },
-      },
-      {
-        path: 'agreement',
-        name: 'AgreementManage',
-        component: () => import('@/views/content/agreement.vue'),
-        meta: { title: '协议管理' },
       },
     ],
   },

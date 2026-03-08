@@ -20,6 +20,7 @@ public class PointsProduct {
     private String image; // base64
     private String type; // coupon-虚拟券，physical-实物
     private Long relatedCouponId;
+    private Long relatedProductId;
     private Integer pointsPrice;
     private BigDecimal cashPrice;
     private BigDecimal originalPrice;

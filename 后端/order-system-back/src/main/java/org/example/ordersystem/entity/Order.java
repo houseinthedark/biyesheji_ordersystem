@@ -34,6 +34,8 @@ public class Order {
     private String cancelReason;
     private String refundReason;
     private String remark;
+    private Long campaignId;
+    private String campaignRewardSnapshot;
     private LocalDateTime paidAt;
     private LocalDateTime completedAt;
     private LocalDateTime createdAt;

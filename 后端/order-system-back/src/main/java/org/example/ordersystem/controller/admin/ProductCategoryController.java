@@ -4,6 +4,8 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import org.example.ordersystem.common.Result;
 import org.example.ordersystem.common.annotation.RequireAdmin;
 import org.example.ordersystem.common.util.ImageDataUriResolver;
+import org.example.ordersystem.common.util.ImageStorageService;
+import org.example.ordersystem.common.util.MenuImagePathResolver;
 import org.example.ordersystem.entity.ProductCategory;
 import org.example.ordersystem.mapper.ProductCategoryMapper;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -21,13 +23,20 @@ public class ProductCategoryController {
     private ProductCategoryMapper productCategoryMapper;
     @Autowired
     private ImageDataUriResolver imageDataUriResolver;
+    @Autowired
+    private MenuImagePathResolver menuImagePathResolver;
+    @Autowired
+    private ImageStorageService imageStorageService;
 
     @GetMapping
     public Result<List<ProductCategory>> getCategories() {
         List<ProductCategory> list = productCategoryMapper.selectList(
                 new LambdaQueryWrapper<ProductCategory>().orderByAsc(ProductCategory::getSort));
         for (ProductCategory c : list) {
-            c.setIcon(imageDataUriResolver.normalize(c.getIcon()));
+            c.setIcon(imageDataUriResolver.normalize(
+                    menuImagePathResolver.resolveCategoryIcon(c.getName(), c.getIcon()),
+                    menuImagePathResolver.defaultCategoryIcon()
+            ));
         }
         return Result.success(list);
     }
@@ -62,7 +71,9 @@ public class ProductCategoryController {
     private void applyCategoryBody(ProductCategory category, Map<String, Object> body) {
         if (body == null) return;
         if (body.containsKey("name")) category.setName(toStringValue(body.get("name")));
-        if (body.containsKey("icon")) category.setIcon(toStringValue(body.get("icon")));
+        if (body.containsKey("icon")) {
+            category.setIcon(imageStorageService.saveBase64ImageIfNeeded(toStringValue(body.get("icon")), "product-category"));
+        }
         if (body.containsKey("sort")) category.setSort(toInteger(body.get("sort")));
         if (body.containsKey("isActive")) category.setIsActive(toInteger(body.get("isActive")));
         if (body.containsKey("productCount")) category.setProductCount(toInteger(body.get("productCount")));

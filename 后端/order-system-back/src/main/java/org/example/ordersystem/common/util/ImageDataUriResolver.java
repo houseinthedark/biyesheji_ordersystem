@@ -1,64 +1,65 @@
 package org.example.ordersystem.common.util;
 
-import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Component;
 
-import java.io.IOException;
 import java.net.URI;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.Paths;
-import java.util.Base64;
-import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 
 @Component
 public class ImageDataUriResolver {
-
-    // 1x1 透明 PNG，兜底避免前端继续请求不存在的静态 URL
-    private static final String FALLBACK_DATA_URI =
+    // 历史脚本里使用的透明 1x1 占位图
+    private static final String LEGACY_TRANSPARENT_DATA_URI =
             "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO7dR4QAAAAASUVORK5CYII=";
-
-    private final Map<String, String> cache = new ConcurrentHashMap<>();
+    private static final String DEFAULT_REAL_IMAGE_PATH = "/static/menu/menulist/gbyd.png";
+    private static final String DEFAULT_USER_AVATAR_PATH = "/static/avatar/default-user.svg";
+    private static final String DEFAULT_ADMIN_AVATAR_PATH = "/static/avatar/default-admin.svg";
+    private static final String DEFAULT_USER_AVATAR_DATA_URI =
+            "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 120'><defs><linearGradient id='g1' x1='0' y1='0' x2='1' y2='1'><stop offset='0%25' stop-color='%237aa2ff'/><stop offset='100%25' stop-color='%235b7cff'/></linearGradient></defs><rect width='120' height='120' rx='60' fill='url(%23g1)'/><circle cx='60' cy='46' r='20' fill='%23fff'/><path d='M24 100c5-20 18-30 36-30s31 10 36 30' fill='%23fff'/></svg>";
+    private static final String DEFAULT_ADMIN_AVATAR_DATA_URI =
+            "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 120'><defs><linearGradient id='g2' x1='0' y1='0' x2='1' y2='1'><stop offset='0%25' stop-color='%23ffb36b'/><stop offset='100%25' stop-color='%23ff8b5f'/></linearGradient></defs><rect width='120' height='120' rx='60' fill='url(%23g2)'/><circle cx='60' cy='46' r='20' fill='%23fff'/><path d='M24 100c5-20 18-30 36-30s31 10 36 30' fill='%23fff'/><path d='M60 12l6 12 14 2-10 10 2 14-12-7-12 7 2-14-10-10 14-2z' fill='%23fff'/></svg>";
 
     public String normalize(String raw) {
-        if (raw == null || raw.trim().isEmpty()) {
-            return raw;
-        }
-        String value = raw.trim();
+        return normalize(raw, DEFAULT_REAL_IMAGE_PATH);
+    }
 
+    public String normalize(String raw, String defaultPath) {
+        String fallbackPath = ensureLeadingSlash(
+                (defaultPath == null || defaultPath.trim().isEmpty()) ? DEFAULT_REAL_IMAGE_PATH : defaultPath.trim()
+        );
+        String value = raw == null ? "" : raw.trim();
+        if (value.isEmpty()) {
+            return fallbackPath;
+        }
+        if (DEFAULT_USER_AVATAR_PATH.equals(value) || "static/avatar/default-user.svg".equals(value)) {
+            return DEFAULT_USER_AVATAR_DATA_URI;
+        }
+        if (DEFAULT_ADMIN_AVATAR_PATH.equals(value) || "static/avatar/default-admin.svg".equals(value)) {
+            return DEFAULT_ADMIN_AVATAR_DATA_URI;
+        }
+
+        // 保留已有 data:image；但旧占位图替换为真实静态路径
         if (value.startsWith("data:image")) {
+            if (LEGACY_TRANSPARENT_DATA_URI.equals(value) || (value.startsWith("data:image/svg+xml") && value.contains("NO IMAGE"))) {
+                return fallbackPath;
+            }
             return value;
         }
+        // 原始 base64 兼容处理
         if (isLikelyBase64(value)) {
             return "data:image/png;base64," + value;
         }
 
-        String resolved = cache.get(value);
-        if (resolved != null) {
-            return resolved;
-        }
+        if (value.startsWith("/static/")) return value;
+        if (value.startsWith("static/")) return "/" + value;
+        if (value.startsWith("/menu/")) return "/static" + value;
+        if (value.startsWith("menu/")) return "/static/" + value;
 
-        String path = extractPath(value);
-        if (path == null) {
-            cache.put(value, value);
+        if (value.startsWith("http://") || value.startsWith("https://")) {
+            if (value.toLowerCase().contains("your-domain.com")) {
+                String converted = toStaticPath(value);
+                return converted == null ? fallbackPath : converted;
+            }
             return value;
         }
-
-        byte[] bytes = tryLoadBytes(path);
-        if (bytes != null && bytes.length > 0) {
-            String dataUri = "data:" + mimeType(path) + ";base64," + Base64.getEncoder().encodeToString(bytes);
-            cache.put(value, dataUri);
-            return dataUri;
-        }
-
-        // 本地静态文件找不到时，返回 base64 占位图，避免前端继续发起 404 请求
-        if (isLocalOrLegacyStatic(value, path)) {
-            cache.put(value, FALLBACK_DATA_URI);
-            return FALLBACK_DATA_URI;
-        }
-
-        cache.put(value, value);
         return value;
     }
 
@@ -66,86 +67,24 @@ public class ImageDataUriResolver {
         return value.length() > 80 && value.matches("^[A-Za-z0-9+/=]+$");
     }
 
-    private String extractPath(String value) {
-        if (value.startsWith("/static/") || value.startsWith("static/")) {
-            return ensureStaticPrefix(value);
-        }
-        if (value.startsWith("http://") || value.startsWith("https://")) {
-            try {
-                URI uri = URI.create(value);
-                String p = uri.getPath();
-                if (p == null || p.isEmpty()) {
-                    return null;
-                }
-                return ensureStaticPrefix(p);
-            } catch (Exception ignore) {
-                return null;
-            }
-        }
-        return null;
+    private String ensureLeadingSlash(String path) {
+        return path.startsWith("/") ? path : "/" + path;
     }
 
-    private String ensureStaticPrefix(String path) {
-        String p = path.startsWith("/") ? path.substring(1) : path;
-        return p.startsWith("static/") ? p : ("static/" + p);
-    }
-
-    private boolean isLocalOrLegacyStatic(String raw, String path) {
-        String lower = raw.toLowerCase();
-        return path.startsWith("static/")
-                || lower.contains("localhost:8081")
-                || lower.contains("your-domain.com");
-    }
-
-    private byte[] tryLoadBytes(String classpathLikePath) {
-        // 1) classpath:/static/**（推荐）
-        byte[] bytes = readClasspath(classpathLikePath);
-        if (bytes != null) return bytes;
-
-        String relFromStatic = classpathLikePath.startsWith("static/") ? classpathLikePath.substring("static/".length()) : classpathLikePath;
-        Path userDir = Paths.get(System.getProperty("user.dir"));
-
-        // 2) 后端工程目录中的 resources
-        bytes = readFile(userDir.resolve("src/main/resources").resolve(classpathLikePath));
-        if (bytes != null) return bytes;
-        bytes = readFile(userDir.resolve("src/main/resources/static").resolve(relFromStatic));
-        if (bytes != null) return bytes;
-        // 兼容此前脚本同步到 static/static 的情况
-        bytes = readFile(userDir.resolve("src/main/resources/static").resolve(classpathLikePath));
-        if (bytes != null) return bytes;
-
-        // 3) 从用户端 static 目录兜底读取（开发联调场景）
-        bytes = readFile(userDir.resolve("../../前端/点餐系统-用户端/static").resolve(relFromStatic));
-        if (bytes != null) return bytes;
-
-        return null;
-    }
-
-    private byte[] readClasspath(String path) {
+    private String toStaticPath(String url) {
         try {
-            ClassPathResource resource = new ClassPathResource(path);
-            if (!resource.exists()) return null;
-            return resource.getInputStream().readAllBytes();
-        } catch (IOException e) {
+            URI uri = URI.create(url);
+            String p = uri.getPath();
+            if (p == null || p.trim().isEmpty()) return null;
+            String path = p.trim();
+            if (path.startsWith("/static/")) return path;
+            if (path.startsWith("static/")) return "/" + path;
+            if (path.startsWith("/menu/")) return "/static" + path;
+            if (path.startsWith("menu/")) return "/static/" + path;
+            return path;
+        } catch (Exception ignore) {
             return null;
         }
-    }
-
-    private byte[] readFile(Path path) {
-        try {
-            if (!Files.exists(path) || !Files.isRegularFile(path)) return null;
-            return Files.readAllBytes(path);
-        } catch (IOException e) {
-            return null;
-        }
-    }
-
-    private String mimeType(String path) {
-        String p = path.toLowerCase();
-        if (p.endsWith(".jpg") || p.endsWith(".jpeg")) return "image/jpeg";
-        if (p.endsWith(".gif")) return "image/gif";
-        if (p.endsWith(".webp")) return "image/webp";
-        return "image/png";
     }
 }
 

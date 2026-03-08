@@ -22,7 +22,14 @@ public class CheckinConfigController {
     @GetMapping
     public Result<CheckinConfig> getCheckinConfig() {
         List<CheckinConfig> list = checkinConfigMapper.selectList(null);
-        if (list.isEmpty()) return Result.success(new CheckinConfig());
+        if (list.isEmpty()) {
+            CheckinConfig def = new CheckinConfig();
+            def.setCycleType("weekly");
+            def.setRules("[]");
+            def.setAllowMakeup(1);
+            def.setMakeupCost(20);
+            return Result.success(def);
+        }
         return Result.success(list.get(0));
     }
 

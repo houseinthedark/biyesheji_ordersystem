@@ -25,6 +25,8 @@ export interface CampaignReward {
   giftProductId?: string
   giftProductName?: string
   discountRate?: number
+  rewardScope?: 'all' | 'category' | 'product'
+  rewardTargetIds?: string[]
   description: string
 }
 
@@ -44,6 +46,11 @@ export interface Campaign {
   reward: CampaignReward
   targetScope: 'all' | 'category' | 'product'
   targetIds: string[]
+  perUserLimit: number
+  maxParticipants: number
+  minSpend: number | null
+  fulfillMode: 'instant' | 'order_bind'
+  ruleDescription: string
   tag: string
   sort: number
   isActive: boolean
@@ -51,6 +58,20 @@ export interface Campaign {
   pageViews: number
   createdAt: string
   updatedAt: string
+}
+
+export const allowedRewardTypes: Record<CampaignType, { value: CampaignReward['type']; label: string }[]> = {
+  discount: [{ value: 'coupon', label: '赠送优惠券' }, { value: 'discount_rate', label: '赠送折扣' }],
+  gift: [{ value: 'gift_product', label: '赠送菜品' }, { value: 'coupon', label: '赠送优惠券' }],
+  package: [{ value: 'coupon', label: '赠送优惠券' }, { value: 'gift_product', label: '赠送菜品' }],
+  flash_sale: [{ value: 'coupon', label: '赠送优惠券' }, { value: 'points', label: '赠送积分' }],
+  new_product: [{ value: 'coupon', label: '赠送优惠券' }, { value: 'points', label: '赠送积分' }],
+  custom: [
+    { value: 'coupon', label: '赠送优惠券' },
+    { value: 'points', label: '赠送积分' },
+    { value: 'gift_product', label: '赠送菜品' },
+    { value: 'discount_rate', label: '赠送折扣' },
+  ],
 }
 
 export const campaignTypeMap: Record<CampaignType, string> = {
@@ -67,6 +88,20 @@ export const campaignStatusMap: Record<CampaignStatus, string> = {
   upcoming: '未开始',
   ongoing: '进行中',
   ended: '已结束',
+}
+
+function parseJsonMaybe<T>(value: unknown, fallback: T): T {
+  if (value == null) return fallback
+  if (typeof value === 'string') {
+    const s = value.trim()
+    if (!s) return fallback
+    try {
+      return JSON.parse(s) as T
+    } catch {
+      return fallback
+    }
+  }
+  return value as T
 }
 
 function computeStatus(c: Partial<Campaign>): CampaignStatus {
@@ -92,7 +127,20 @@ export function getCampaigns(params: PageQuery & { status?: string; type?: strin
   }
   return request.get<any, PageResult<Campaign>>('/marketing/campaigns', { params }).then((res) => ({
     ...res,
-    list: (res?.list || []).map((item: any) => ({ ...item, isActive: toBool(item?.isActive) })),
+    list: (res?.list || []).map((item: any) => {
+      const normalized = {
+        ...item,
+        rules: parseJsonMaybe<CampaignRule[]>(item?.rules, []),
+        reward: parseJsonMaybe<CampaignReward>(item?.reward, {
+          type: 'coupon',
+          description: '',
+        } as CampaignReward),
+        targetIds: parseJsonMaybe<string[]>(item?.targetIds, []),
+        isActive: toBool(item?.isActive),
+      } as Campaign
+      normalized.status = computeStatus(normalized)
+      return normalized
+    }),
   }))
 }
 
@@ -102,10 +150,20 @@ export function getCampaignDetail(id: string) {
     if (found) return mockRequest({ ...found, status: computeStatus(found) })
     return mockRequest(null)
   }
-  return request.get<any, Campaign>(`/marketing/campaigns/${id}`).then((item: any) => ({
-    ...item,
-    isActive: toBool(item?.isActive),
-  }))
+  return request.get<any, Campaign>(`/marketing/campaigns/${id}`).then((item: any) => {
+    const normalized = {
+      ...item,
+      rules: parseJsonMaybe<CampaignRule[]>(item?.rules, []),
+      reward: parseJsonMaybe<CampaignReward>(item?.reward, {
+        type: 'coupon',
+        description: '',
+      } as CampaignReward),
+      targetIds: parseJsonMaybe<string[]>(item?.targetIds, []),
+      isActive: toBool(item?.isActive),
+    } as Campaign
+    normalized.status = computeStatus(normalized)
+    return normalized
+  })
 }
 
 export function createCampaign(data: Partial<Campaign>) {
@@ -159,6 +217,7 @@ export interface PointsProduct {
   image: string
   type: 'coupon' | 'physical'
   relatedCouponId?: string
+  relatedProductId?: string
   pointsPrice: number
   cashPrice: number
   originalPrice: number
@@ -240,9 +299,44 @@ export interface Coupon {
   totalCount: number
   claimedCount: number
   usedCount: number
-  channels: ('coupon_center' | 'points_mall' | 'new_user' | 'birthday')[]
+  channels?: ('coupon_center' | 'points_mall' | 'new_user' | 'birthday')[]
   isActive: boolean
   createdAt: string
+}
+
+function parseStringArray(value: unknown): string[] {
+  if (Array.isArray(value)) return value.filter(Boolean).map((v) => String(v))
+  if (typeof value !== 'string') return []
+  const s = value.trim()
+  if (!s) return []
+  if (s.startsWith('[') && s.endsWith(']')) {
+    try {
+      const parsed = JSON.parse(s)
+      return Array.isArray(parsed) ? parsed.filter(Boolean).map((v) => String(v)) : []
+    } catch {
+      return s
+        .slice(1, -1)
+        .split(',')
+        .map((x) => x.trim().replace(/^['"]|['"]$/g, ''))
+        .filter(Boolean)
+    }
+  }
+  return s.split(',').map((x) => x.trim()).filter(Boolean)
+}
+
+function mapCouponType(value: unknown): Coupon['type'] {
+  const s = String(value ?? '').trim().toLowerCase()
+  if (s === '1' || s === 'cash') return 'cash'
+  if (s === '2' || s === 'discount') return 'discount'
+  if (s === '3' || s === 'free_delivery') return 'free_delivery'
+  return 'cash'
+}
+
+function mapValidType(value: unknown): Coupon['validType'] {
+  const s = String(value ?? '').trim().toLowerCase()
+  if (s === '1' || s === 'days') return 'days'
+  if (s === '2' || s === 'range') return 'range'
+  return 'days'
 }
 
 export function getCoupons(params: PageQuery & { type?: string }) {
@@ -253,9 +347,16 @@ export function getCoupons(params: PageQuery & { type?: string }) {
     }
     return mockRequest(mockPageResult(filtered, filtered.length, params.page, params.pageSize))
   }
-  return request.get<any, PageResult<Coupon>>('/marketing/coupons', { params }).then((res) => ({
+  const backendParams = { ...params, type: params.type || undefined }
+  return request.get<any, PageResult<Coupon>>('/marketing/coupons', { params: backendParams }).then((res) => ({
     ...res,
-    list: (res?.list || []).map((item: any) => ({ ...item, isActive: toBool(item?.isActive) })),
+    list: (res?.list || []).map((item: any) => ({
+      ...item,
+      type: mapCouponType(item?.type),
+      validType: mapValidType(item?.validType),
+      channels: parseStringArray(item?.channels),
+      isActive: toBool(item?.isActive),
+    })),
   }))
 }
 
@@ -309,6 +410,7 @@ export function getCheckinConfig() {
   }
   return request.get<any, CheckinConfig>('/marketing/checkin-config').then((item: any) => ({
     ...item,
+    rules: parseJsonMaybe<CheckinConfig['rules']>(item?.rules, []),
     allowMakeup: toBool(item?.allowMakeup),
   }))
 }
@@ -353,6 +455,7 @@ export function getWheelConfig() {
   }
   return request.get<any, WheelConfig>('/marketing/wheel-config').then((item: any) => ({
     ...item,
+    sectors: parseJsonMaybe<WheelSector[]>(item?.sectors, []),
     showFakeWinners: toBool(item?.showFakeWinners),
   }))
 }
@@ -386,6 +489,7 @@ export function getReferralConfig() {
   }
   return request.get<any, ReferralConfig>('/marketing/referral-config').then((item: any) => ({
     ...item,
+    inviteeRewardCouponIds: parseStringArray(item?.inviteeRewardCouponIds),
     isActive: toBool(item?.isActive),
   }))
 }

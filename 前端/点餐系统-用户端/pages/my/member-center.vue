@@ -6,7 +6,7 @@
 			<view class="member-header__card">
 				<view class="member-header__top">
 					<view class="member-header__user">
-						<u-avatar :src="memberInfo.avatarUrl" size="90"></u-avatar>
+						<u-avatar :src="memberInfo.avatarUrl" size="84"></u-avatar>
 						<view class="member-header__user-info">
 							<view class="member-header__nickname">{{ memberInfo.nickname }}</view>
 							<view class="member-header__level-tag">
@@ -22,9 +22,9 @@
 
 				<view class="member-header__progress">
 					<view class="member-header__progress-top">
-						<view class="member-header__progress-label">
-							成长值 {{ memberInfo.currentExp }}/{{ memberInfo.nextLevelExp }}
-						</view>
+					<view class="member-header__progress-label">
+						成长值 {{ memberInfo.currentExp }}
+					</view>
 						<view class="member-header__points">
 							积分 {{ memberPoints }}
 						</view>
@@ -34,6 +34,7 @@
 						active-color="#FFD54F"
 						inactive-color="rgba(255,255,255,0.25)"
 						height="14"
+						:show-percent="false"
 						striped
 					></u-line-progress>
 					<view class="member-header__progress-tip">
@@ -45,34 +46,48 @@
 
 		<!-- 核心权益 -->
 		<view class="section">
-			<view class="section__title">我的会员权益</view>
-			<view class="privilege-grid">
-				<u-grid :col="4" :border="false">
-					<u-grid-item
-						v-for="item in privilegesWithStatus"
-						:key="item.id"
-						@click="onPrivilegeClick(item)"
-					>
-						<view class="privilege-item" :class="{ 'privilege-item--locked': !item.isUnlocked }">
-							<image
-								class="privilege-item__icon"
-								:src="assetUrl(item.icon)"
-								mode="aspectFill"
-							></image>
-							<view class="privilege-item__name">{{ item.name }}</view>
-							<view class="privilege-item__desc">{{ item.desc }}</view>
-							<view v-if="!item.isUnlocked" class="privilege-item__lock">
-								<u-icon name="lock-fill" size="26" color="#FFFFFF"></u-icon>
-							</view>
+			<view class="section__title">
+				<view>我的会员权益</view>
+				<view class="section__subtitle" @click="goToCoupons">我的优惠券 ></view>
+			</view>
+			<view v-if="privilegesWithStatus.length > 0" class="privilege-list">
+				<view
+					v-for="item in privilegesWithStatus"
+					:key="item.id"
+					class="privilege-card"
+					:class="{ 'privilege-card--locked': !item.unlocked }"
+				>
+					<view class="privilege-card__left">
+						<image class="privilege-card__icon" :src="assetUrl(item.icon)" mode="aspectFill"></image>
+						<view class="privilege-card__info">
+							<view class="privilege-card__name">{{ item.name }}</view>
+							<view class="privilege-card__desc">{{ item.description || '' }}</view>
+							<view class="privilege-card__period">{{ periodText(item) }}</view>
 						</view>
-					</u-grid-item>
-				</u-grid>
+					</view>
+					<view class="privilege-card__right">
+						<view v-if="!item.unlocked" class="privilege-btn privilege-btn--locked" @click="onPrivilegeClick(item)">
+							<u-icon name="lock-fill" size="22" color="#999"></u-icon>
+							<text>未解锁</text>
+						</view>
+						<view v-else-if="item.claimedCount >= item.claimLimit" class="privilege-btn privilege-btn--claimed">
+							已领取
+						</view>
+						<view v-else class="privilege-btn privilege-btn--claim" @click="onClaimPrivilege(item)">
+							领取
+						</view>
+					</view>
+				</view>
+			</view>
+			<view v-else class="privilege-empty">
+				<u-icon name="info-circle" size="32" color="#b0b6c3"></u-icon>
+				<text class="privilege-empty__text">暂无可用会员权益，请稍后再来查看</text>
 			</view>
 		</view>
 
 		<!-- 钱包 & 充值 -->
 		<view class="section">
-			<view class="section__title section__title--space">
+			<view class="section__title">
 				<view>会员钱包</view>
 				<view class="section__subtitle">充得多 送得多</view>
 			</view>
@@ -164,7 +179,7 @@
 </template>
 
 <script>
-	import { getProfile, getRechargePackages } from '@/common/api.js';
+	import { getProfile, getRechargePackages, getMemberTasks, getMyPrivileges, claimPrivilege } from '@/common/api.js';
 	export default {
 		data() {
 			return {
@@ -175,69 +190,12 @@
 					level: 1,
 					levelName: '',
 					currentExp: 0,
-					nextLevelExp: 100,
+					nextLevelExp: 1000,
 					points: 0,
 					balance: 0
 				},
 				memberPoints: 0,
-				privileges: [
-					{
-						id: 'p1',
-						icon: '/static/member/privilege-discount.png',
-						name: '全场 9 折',
-						desc: '会员下单享专属折扣',
-						minLevel: 1
-					},
-					{
-						id: 'p2',
-						icon: '/static/member/privilege-delivery.png',
-						name: '免配送费',
-						desc: '每月赠送免配券',
-						minLevel: 2
-					},
-					{
-						id: 'p3',
-						icon: '/static/member/privilege-birthday.png',
-						name: '生日好礼',
-						desc: '生日当月专属礼包',
-						minLevel: 2
-					},
-					{
-						id: 'p4',
-						icon: '/static/member/privilege-points.png',
-						name: '双倍积分',
-						desc: '指定时段积分加倍',
-						minLevel: 3
-					},
-					{
-						id: 'p5',
-						icon: '/static/member/privilege-refund.png',
-						name: '极速退款',
-						desc: '售后优先处理',
-						minLevel: 3
-					},
-					{
-						id: 'p6',
-						icon: '/static/member/privilege-seat.png',
-						name: '优先排号',
-						desc: '门店排队优先',
-						minLevel: 2
-					},
-					{
-						id: 'p7',
-						icon: '/static/member/privilege-coupon.png',
-						name: '专属券包',
-						desc: '每周推送券包',
-						minLevel: 1
-					},
-					{
-						id: 'p8',
-						icon: '/static/member/privilege-more.png',
-						name: '更多权益',
-						desc: '持续上新中',
-						minLevel: 1
-					}
-				],
+				privileges: [],
 				topUpPackages: [
 					{
 						id: 't1',
@@ -261,60 +219,53 @@
 						tag: '超值'
 					}
 				],
-				tasks: [
-					{
-						id: 'task1',
-						title: '每日签到',
-						rewardPoints: 5,
-						status: 'pending',
-						actionUrl: ''
-					},
-					{
-						id: 'task2',
-						title: '完善个人资料',
-						rewardPoints: 20,
-						status: 'pending',
-						actionUrl: '/pages/my/profile'
-					},
-					{
-						id: 'task3',
-						title: '首单下单',
-						rewardPoints: 50,
-						status: 'pending',
-						actionUrl: '/pages/menu/menu'
-					}
-				]
+			tasks: []
 			}
 		},
 		onLoad() {
 			this.loadMemberInfo();
 			this.loadTopUpPackages();
+			this.loadTasks();
+			this.loadPrivileges();
 		},
 		onShow() {
 			this.loadMemberInfo();
 			this.loadTopUpPackages();
+			this.loadTasks();
+			this.loadPrivileges();
 		},
 		computed: {
 			expPercent() {
-				if (!this.memberInfo.nextLevelExp) return 0;
-				const percent = (this.memberInfo.currentExp / this.memberInfo.nextLevelExp) * 100;
+				const percent = (this.memberInfo.currentExp / 1000) * 100;
 				return percent > 100 ? 100 : Number(percent.toFixed(1));
 			},
 			expTipText() {
-				const diff = this.memberInfo.nextLevelExp - this.memberInfo.currentExp;
-				if (diff <= 0) {
-					return '已达到当前等级上限，继续点餐可解锁更高等级~';
+				const exp = this.memberInfo.currentExp || 0;
+				if (exp >= 1000) {
+					return '已达最高等级，继续点餐积累成长值~';
 				}
-				return `还差 ${diff} 成长值可升级到更高等级，点餐越多升级越快~`;
+				if (exp >= 500) {
+					return `还差 ${1000 - exp} 成长值升级黑金会员，点餐越多升级越快~`;
+				}
+				if (exp >= 1) {
+					return `还差 ${500 - exp} 成长值升级黄金会员，点餐越多升级越快~`;
+				}
+				return '开始点餐即可积累成长值，解锁更多会员权益~';
 			},
 			privilegesWithStatus() {
-				return this.privileges.map(item => ({
-					...item,
-					isUnlocked: this.memberInfo.level >= item.minLevel
-				}));
+				return this.privileges;
 			}
 		},
 		methods: {
+			/** 下拉刷新：重新拉取会员信息、充值包、任务、权益并渲染 */
+			loadData() {
+				return Promise.all([
+					this.loadMemberInfo(),
+					this.loadTopUpPackages(),
+					this.loadTasks(),
+					this.loadPrivileges()
+				]);
+			},
 			async loadMemberInfo() {
 				try {
 					const p = await getProfile();
@@ -322,8 +273,9 @@
 						this.memberInfo.nickname = p.nickname || p.name || '七云食客';
 						this.memberInfo.avatarUrl = this.assetUrl(p.avatar || '/static/my/avatarurl.jpg');
 						this.memberInfo.level = p.level != null ? p.level : 1;
+						this.memberInfo.levelName = p.levelName || ['青铜', '青铜', '黄金', '黑金'][this.memberInfo.level] || '青铜';
 						this.memberInfo.currentExp = p.currentExp != null ? p.currentExp : 0;
-						this.memberInfo.nextLevelExp = p.nextLevelExp != null ? p.nextLevelExp : 100;
+						this.memberInfo.nextLevelExp = 1000;
 						this.memberInfo.points = p.points != null ? p.points : 0;
 						this.memberInfo.balance = p.balance != null ? Number(p.balance) : 0;
 						this.memberPoints = this.memberInfo.points;
@@ -334,6 +286,44 @@
 					this.memberInfo.points = ui.points != null ? ui.points : 0;
 					this.memberInfo.balance = ui.balance != null ? Number(ui.balance) : 0;
 					this.memberPoints = this.memberInfo.points;
+				}
+			},
+			async loadPrivileges() {
+				try {
+					const list = await getMyPrivileges();
+					const arr = Array.isArray(list) ? list : [];
+					this.privileges = arr.map(p => ({
+						id: p.id,
+						icon: p.icon || '',
+						name: p.name || '权益',
+						description: p.description || '',
+						type: p.type || 'discount',
+						minLevel: Number(p.minLevel || 1),
+						claimPeriod: p.claimPeriod || 'monthly',
+						claimLimit: Number(p.claimLimit || 1),
+						claimedCount: Number(p.claimedCount || 0),
+						unlocked: !!p.unlocked
+					}));
+				} catch (e) {
+					this.privileges = [];
+				}
+			},
+			async loadTasks() {
+				try {
+					const list = await getMemberTasks();
+					const arr = Array.isArray(list) ? list : [];
+					this.tasks = arr.map(t => ({
+						id: t.id,
+						title: t.name || t.title || '任务',
+						rewardPoints: Number(t.rewardPoints || 0),
+						status: 'pending',
+						actionUrl: t.jumpUrl || '',
+						description: t.description || '',
+						type: t.type || '',
+						dailyLimit: t.dailyLimit || 0
+					}));
+				} catch (e) {
+					this.tasks = [];
 				}
 			},
 			async loadTopUpPackages() {
@@ -359,20 +349,32 @@
 					icon: 'none'
 				});
 			},
+			periodText(item) {
+				const map = { daily: '每天', weekly: '每周', monthly: '每月', once: '仅一次' };
+				const periodLabel = map[item.claimPeriod] || '每月';
+				return `${periodLabel}可领${item.claimLimit}次`;
+			},
+			async onClaimPrivilege(item) {
+				try {
+					await claimPrivilege(item.id);
+					uni.showToast({ title: '领取成功，优惠券已放入卡包', icon: 'none' });
+					this.loadPrivileges();
+				} catch (e) {
+					uni.showToast({ title: (e && e.message) || '领取失败', icon: 'none' });
+				}
+			},
 			onPrivilegeClick(item) {
-				if (item.isUnlocked) {
-					uni.showModal({
-						title: item.name,
-						content: item.desc || '会员下单时将自动为您使用此权益',
-						showCancel: false
-					});
-				} else {
+				if (!item.unlocked) {
+					const levelNames = { 1: '青铜', 2: '黄金', 3: '黑金' };
 					uni.showModal({
 						title: '暂未解锁',
-						content: `升级到更高等级即可解锁「${item.name}」，多点几单就能解锁啦~`,
+						content: `升级到Lv${item.minLevel} ${levelNames[item.minLevel] || ''}即可解锁「${item.name}」，多点几单就能解锁啦~`,
 						showCancel: false
 					});
 				}
+			},
+			goToCoupons() {
+				uni.navigateTo({ url: '/pages/coupon/my-coupons' });
 			},
 			onTopUpNow() {
 				uni.navigateTo({
@@ -415,7 +417,7 @@
 
 <style lang="scss">
 	.member-page {
-		background-color: #f5f5f5;
+		background-color: #f5f2ef;
 		min-height: 100vh;
 		padding-bottom: 40rpx;
 	}
@@ -425,18 +427,19 @@
 
 		&__bg {
 			height: 380rpx;
-			background: linear-gradient(135deg, #ff7043 0%, #d32f2f 40%, #111111 100%);
+			background: linear-gradient(135deg, #2c2c2c 0%, #3d3d3d 100%);
 		}
 
 		&__card {
 			position: absolute;
 			left: 0;
 			right: 0;
-			top: 120rpx;
+			top: auto;
+			bottom: 0;
 			margin: 0 30rpx;
 			border-radius: 24rpx;
-			padding: 30rpx;
-			background: linear-gradient(135deg, #2c2c2c 0%, #3c3c3c 40%, #ffd54f 120%);
+			padding: 26rpx 28rpx;
+			background: linear-gradient(135deg, #2c2c2c 0%, #3d3d3d 100%);
 			box-shadow: 0 16rpx 40rpx rgba(0, 0, 0, 0.25);
 			color: #ffffff;
 		}
@@ -444,22 +447,29 @@
 		&__top {
 			display: flex;
 			justify-content: space-between;
-			align-items: center;
+			align-items: flex-start;
 		}
 
 		&__user {
 			display: flex;
 			align-items: center;
+			flex: 1;
+			min-width: 0;
 		}
 
 		&__user-info {
 			margin-left: 20rpx;
+			min-width: 0;
 		}
 
 		&__nickname {
 			font-size: 32rpx;
 			font-weight: bold;
 			margin-bottom: 6rpx;
+			max-width: 300rpx;
+			overflow: hidden;
+			text-overflow: ellipsis;
+			white-space: nowrap;
 		}
 
 		&__level-tag {
@@ -474,10 +484,12 @@
 		&__action {
 			align-items: center;
 			justify-content: center;
-			padding: 10rpx 20rpx;
+			padding: 10rpx 18rpx;
 			border-radius: 999rpx;
 			background: rgba(0, 0, 0, 0.45);
 			display: flex;
+			margin-left: 18rpx;
+			flex-shrink: 0;
 		}
 
 		&__action-text {
@@ -486,7 +498,7 @@
 		}
 
 		&__progress {
-			margin-top: 30rpx;
+			margin-top: 24rpx;
 		}
 
 		&__progress-top {
@@ -510,6 +522,9 @@
 			margin-top: 10rpx;
 			font-size: 22rpx;
 			opacity: 0.9;
+			white-space: nowrap;
+			overflow: hidden;
+			text-overflow: ellipsis;
 		}
 	}
 
@@ -518,19 +533,16 @@
 
 		&:first-of-type {
 			/* 第一块需要从会员卡片下方开始，保留一定呼吸感 */
-			margin-top: 220rpx;
+			margin-top: 40rpx;
 		}
 
 		&__title {
 			font-size: 30rpx;
 			font-weight: bold;
 			margin-bottom: 16rpx;
-
-			&--space {
-				display: flex;
-				justify-content: space-between;
-				align-items: baseline;
-			}
+			display: flex;
+			justify-content: space-between;
+			align-items: baseline;
 		}
 
 		&__subtitle {
@@ -539,50 +551,68 @@
 		}
 	}
 
-	.privilege-grid {
+	.privilege-list {
 		background-color: #ffffff;
 		border-radius: 20rpx;
 		box-shadow: 0 4rpx 16rpx rgba(0, 0, 0, 0.03);
-		padding: 10rpx 0 20rpx;
+		padding: 0;
+		overflow: hidden;
 	}
 
-	.privilege-item {
-		position: relative;
-		padding: 20rpx 0;
+	.privilege-card {
 		display: flex;
-		flex-direction: column;
 		align-items: center;
-		justify-content: center;
+		justify-content: space-between;
+		padding: 24rpx 26rpx;
+		border-bottom: 1rpx solid #f2f2f2;
+
+		&:last-child {
+			border-bottom: none;
+		}
+
+		&__left {
+			display: flex;
+			align-items: center;
+			flex: 1;
+			min-width: 0;
+		}
 
 		&__icon {
 			width: 72rpx;
 			height: 72rpx;
-			border-radius: 999rpx;
-			margin-bottom: 12rpx;
+			border-radius: 14rpx;
+			margin-right: 20rpx;
+			flex-shrink: 0;
+		}
+
+		&__info {
+			flex: 1;
+			min-width: 0;
 		}
 
 		&__name {
-			font-size: 24rpx;
+			font-size: 28rpx;
 			font-weight: bold;
 			margin-bottom: 4rpx;
 		}
 
 		&__desc {
-			font-size: 20rpx;
-			color: #999999;
+			font-size: 22rpx;
+			color: #666;
+			margin-bottom: 4rpx;
+			overflow: hidden;
+			text-overflow: ellipsis;
+			white-space: nowrap;
 		}
 
-		&__lock {
-			position: absolute;
-			top: 12rpx;
-			right: 24rpx;
-			width: 36rpx;
-			height: 36rpx;
-			border-radius: 999rpx;
-			background: rgba(0, 0, 0, 0.35);
-			display: flex;
-			align-items: center;
-			justify-content: center;
+		&__period {
+			font-size: 20rpx;
+			color: #999;
+		}
+
+		&__right {
+			margin-left: 16rpx;
+			flex-shrink: 0;
 		}
 
 		&--locked {
@@ -590,18 +620,60 @@
 		}
 	}
 
+	.privilege-btn {
+		padding: 10rpx 28rpx;
+		border-radius: 999rpx;
+		font-size: 24rpx;
+		text-align: center;
+		display: flex;
+		align-items: center;
+		gap: 6rpx;
+
+		&--claim {
+			background: linear-gradient(135deg, #3d3d3d, #4a4a4a);
+			color: #fff;
+			font-weight: bold;
+		}
+
+		&--claimed {
+			background: #f0f0f0;
+			color: #999;
+		}
+
+		&--locked {
+			background: #f0f0f0;
+			color: #999;
+		}
+	}
+
+	.privilege-empty {
+		background-color: #ffffff;
+		border-radius: 20rpx;
+		box-shadow: 0 4rpx 16rpx rgba(0, 0, 0, 0.03);
+		padding: 36rpx 20rpx;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		color: #b0b6c3;
+
+		&__text {
+			margin-left: 10rpx;
+			font-size: 24rpx;
+		}
+	}
+
 	.wallet-card {
 		margin-top: 10rpx;
 		padding: 24rpx 26rpx;
 		border-radius: 20rpx;
-		background: linear-gradient(135deg, #ffe082 0%, #ffca28 40%, #ffb300 100%);
+		background: linear-gradient(135deg, #e8e8e8 0%, #d0d0d0 50%, #4a4a4a 100%);
 		display: flex;
 		justify-content: space-between;
 		align-items: center;
-		box-shadow: 0 8rpx 24rpx rgba(255, 179, 0, 0.35);
+		box-shadow: 0 8rpx 24rpx rgba(184, 134, 11, 0.2);
 
 		&__left {
-			color: #8d6e63;
+			color: #5d4e44;
 		}
 
 		&__label {
@@ -615,7 +687,7 @@
 		}
 
 		&__right {
-			background-color: #ff7043;
+			background-color: #4a4a4a;
 			color: #ffffff;
 			padding: 14rpx 30rpx;
 			border-radius: 999rpx;
@@ -644,8 +716,8 @@
 			right: 20rpx;
 			top: 16rpx;
 			font-size: 20rpx;
-			color: #ff7043;
-			background-color: #fff3e0;
+			color: #4a4a4a;
+			background-color: #f5f0e6;
 			padding: 4rpx 10rpx;
 			border-radius: 999rpx;
 		}
@@ -692,7 +764,7 @@
 
 		&__reward {
 			font-size: 22rpx;
-			color: #ff7043;
+			color: #4a4a4a;
 		}
 
 		&__action {
@@ -704,12 +776,12 @@
 		margin-top: 16rpx;
 		border-radius: 20rpx;
 		padding: 22rpx 26rpx;
-		background: linear-gradient(135deg, #ff7043 0%, #ffb300 60%);
+		background: linear-gradient(135deg, #2c2c2c 0%, #4a4a4a 60%);
 		display: flex;
 		justify-content: space-between;
 		align-items: center;
 		color: #ffffff;
-		box-shadow: 0 8rpx 24rpx rgba(255, 112, 67, 0.35);
+		box-shadow: 0 8rpx 24rpx rgba(184, 134, 11, 0.25);
 
 		&__title {
 			font-size: 28rpx;

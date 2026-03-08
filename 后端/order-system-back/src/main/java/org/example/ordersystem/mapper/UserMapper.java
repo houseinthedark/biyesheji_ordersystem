@@ -31,6 +31,12 @@ public interface UserMapper extends BaseMapper<User> {
     int addBalance(@Param("userId") Long userId, @Param("amount") java.math.BigDecimal amount);
 
     /**
+     * 增加累计充值
+     */
+    @Update("UPDATE user SET total_recharge = IFNULL(total_recharge, 0) + #{amount}, updated_at = NOW() WHERE id = #{userId}")
+    int addTotalRecharge(@Param("userId") Long userId, @Param("amount") java.math.BigDecimal amount);
+
+    /**
      * 减少余额
      */
     @Update("UPDATE user SET balance = balance - #{amount}, updated_at = NOW() WHERE id = #{userId} AND balance >= #{amount}")

@@ -21,7 +21,14 @@ public class ReferralConfigController {
     @GetMapping
     public Result<ReferralConfig> getReferralConfig() {
         List<ReferralConfig> list = referralConfigMapper.selectList(null);
-        if (list.isEmpty()) return Result.success(new ReferralConfig());
+        if (list.isEmpty()) {
+            ReferralConfig def = new ReferralConfig();
+            def.setInviterRewardType("points");
+            def.setInviterRewardValue(50);
+            def.setInviteeRewardCouponIds("[]");
+            def.setIsActive(1);
+            return Result.success(def);
+        }
         return Result.success(list.get(0));
     }
 

@@ -26,6 +26,9 @@ public class User {
     private Integer level; // 1-青铜，2-黄金，3-黑金
     private Integer currentExp;
     private Integer nextLevelExp;
+
+    @TableField(exist = false)
+    private String levelName;
     private Integer points;
     private BigDecimal balance;
     private BigDecimal totalRecharge;

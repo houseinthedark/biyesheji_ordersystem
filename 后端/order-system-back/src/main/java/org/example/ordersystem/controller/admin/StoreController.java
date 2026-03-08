@@ -4,6 +4,8 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import org.example.ordersystem.common.Result;
 import org.example.ordersystem.common.annotation.RequireAdmin;
 import org.example.ordersystem.common.util.ImageDataUriResolver;
+import org.example.ordersystem.common.util.ImageStorageService;
+import org.example.ordersystem.common.util.MenuImagePathResolver;
 import org.example.ordersystem.common.util.RequestValueUtil;
 import org.example.ordersystem.entity.StoreSettings;
 import org.example.ordersystem.mapper.StoreSettingsMapper;
@@ -22,13 +24,20 @@ public class StoreController {
     private StoreSettingsMapper storeSettingsMapper;
     @Autowired
     private ImageDataUriResolver imageDataUriResolver;
+    @Autowired
+    private MenuImagePathResolver menuImagePathResolver;
+    @Autowired
+    private ImageStorageService imageStorageService;
 
     @GetMapping
     public Result<StoreSettings> getStore() {
         List<StoreSettings> list = storeSettingsMapper.selectList(null);
         if (list.isEmpty()) return Result.success(new StoreSettings());
         StoreSettings store = list.get(0);
-        store.setLogo(imageDataUriResolver.normalize(store.getLogo()));
+        store.setLogo(imageDataUriResolver.normalize(
+                menuImagePathResolver.resolveStoreLogo(store.getLogo()),
+                menuImagePathResolver.defaultStoreLogo()
+        ));
         return Result.success(store);
     }
 
@@ -38,7 +47,9 @@ public class StoreController {
         StoreSettings s = list.isEmpty() ? new StoreSettings() : list.get(0);
         if (body != null) {
             if (body.containsKey("name")) s.setName(RequestValueUtil.toStringValue(body.get("name")));
-            if (body.containsKey("logo")) s.setLogo(RequestValueUtil.toStringValue(body.get("logo")));
+            if (body.containsKey("logo")) {
+                s.setLogo(imageStorageService.saveBase64ImageIfNeeded(RequestValueUtil.toStringValue(body.get("logo")), "store-logo"));
+            }
             if (body.containsKey("phone")) s.setPhone(RequestValueUtil.toStringValue(body.get("phone")));
             if (body.containsKey("address")) s.setAddress(RequestValueUtil.toStringValue(body.get("address")));
             if (body.containsKey("businessHours")) s.setBusinessHours(RequestValueUtil.toStringValue(body.get("businessHours")));

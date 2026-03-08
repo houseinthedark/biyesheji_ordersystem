@@ -1,12 +1,15 @@
 package org.example.ordersystem.controller.admin;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import org.example.ordersystem.common.PageQuery;
 import org.example.ordersystem.common.PageResult;
 import org.example.ordersystem.common.Result;
 import org.example.ordersystem.common.annotation.RequireAdmin;
 import org.example.ordersystem.common.util.ImageDataUriResolver;
+import org.example.ordersystem.common.util.ImageStorageService;
+import org.example.ordersystem.common.util.MenuImagePathResolver;
 import org.example.ordersystem.common.util.RequestValueUtil;
 import org.example.ordersystem.entity.MemberLevelConfig;
 import org.example.ordersystem.entity.MemberPrivilege;
@@ -17,13 +20,16 @@ import org.example.ordersystem.mapper.MemberLevelConfigMapper;
 import org.example.ordersystem.mapper.MemberPrivilegeMapper;
 import org.example.ordersystem.mapper.MemberTaskMapper;
 import org.example.ordersystem.mapper.RechargePackageMapper;
+import org.example.ordersystem.mapper.UserMapper;
 import org.example.ordersystem.service.UserService;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.Year;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -38,6 +44,8 @@ public class MemberController {
     @Autowired
     private UserService userService;
     @Autowired
+    private UserMapper userMapper;
+    @Autowired
     private MemberLevelConfigMapper memberLevelConfigMapper;
     @Autowired
     private MemberPrivilegeMapper memberPrivilegeMapper;
@@ -47,6 +55,10 @@ public class MemberController {
     private MemberTaskMapper memberTaskMapper;
     @Autowired
     private ImageDataUriResolver imageDataUriResolver;
+    @Autowired
+    private MenuImagePathResolver menuImagePathResolver;
+    @Autowired
+    private ImageStorageService imageStorageService;
 
     // ========== 以下路径必须写在 /{id} 之前，否则 "levels"/"privileges" 等会被当作 id 解析 ==========
 
@@ -58,7 +70,10 @@ public class MemberController {
         List<MemberLevelConfig> list = memberLevelConfigMapper.selectList(
                 new LambdaQueryWrapper<MemberLevelConfig>().orderByAsc(MemberLevelConfig::getLevel));
         for (MemberLevelConfig c : list) {
-            c.setCardBgImage(imageDataUriResolver.normalize(c.getCardBgImage()));
+            c.setCardBgImage(imageDataUriResolver.normalize(
+                    menuImagePathResolver.resolveMemberCardBg(c.getCardBgImage()),
+                    menuImagePathResolver.defaultMemberCardBg()
+            ));
         }
         return Result.success(list);
     }
@@ -80,7 +95,10 @@ public class MemberController {
         List<MemberPrivilege> list = memberPrivilegeMapper.selectList(
                 new LambdaQueryWrapper<MemberPrivilege>().orderByAsc(MemberPrivilege::getId));
         for (MemberPrivilege p : list) {
-            p.setIcon(imageDataUriResolver.normalize(p.getIcon()));
+            p.setIcon(imageDataUriResolver.normalize(
+                    menuImagePathResolver.resolvePrivilegeIcon(p.getIcon()),
+                    menuImagePathResolver.defaultPrivilegeIcon()
+            ));
         }
         return Result.success(list);
     }
@@ -214,9 +232,14 @@ public class MemberController {
         wrapper.orderByDesc(User::getCreatedAt);
         Page<User> result = userService.page(page, wrapper);
 
+        Map<Integer, MemberLevelConfig> levelConfigMap = loadLevelConfigMap();
         PageResult<User> pageResult = new PageResult<>();
         for (User u : result.getRecords()) {
-            u.setAvatar(imageDataUriResolver.normalize(u.getAvatar()));
+            u.setAvatar(imageDataUriResolver.normalize(
+                    menuImagePathResolver.resolveUserAvatar(u.getAvatar()),
+                    menuImagePathResolver.defaultUserAvatar()
+            ));
+            enrichLevelInfo(u, levelConfigMap);
         }
         pageResult.setList(result.getRecords());
         pageResult.setTotal(result.getTotal());
@@ -235,8 +258,35 @@ public class MemberController {
         if (user == null) {
             return Result.error("会员不存在");
         }
-        user.setAvatar(imageDataUriResolver.normalize(user.getAvatar()));
+        user.setAvatar(imageDataUriResolver.normalize(
+                menuImagePathResolver.resolveUserAvatar(user.getAvatar()),
+                menuImagePathResolver.defaultUserAvatar()
+        ));
+        enrichLevelInfo(user, loadLevelConfigMap());
         return Result.success(user);
+    }
+
+    private Map<Integer, MemberLevelConfig> loadLevelConfigMap() {
+        List<MemberLevelConfig> configs = memberLevelConfigMapper.selectList(
+                new LambdaQueryWrapper<MemberLevelConfig>().orderByAsc(MemberLevelConfig::getLevel));
+        Map<Integer, MemberLevelConfig> map = new HashMap<>();
+        for (MemberLevelConfig c : configs) {
+            map.put(c.getLevel(), c);
+        }
+        return map;
+    }
+
+    private void enrichLevelInfo(User user, Map<Integer, MemberLevelConfig> configMap) {
+        int exp = user.getCurrentExp() != null ? user.getCurrentExp() : 0;
+        int level = exp >= 1000 ? 3 : exp >= 500 ? 2 : exp >= 1 ? 1 : 0;
+        user.setLevel(level);
+        user.setNextLevelExp(1000);
+        MemberLevelConfig current = configMap.get(level);
+        if (current != null) {
+            user.setLevelName(current.getName());
+        } else {
+            user.setLevelName(level >= 3 ? "黑金" : level >= 2 ? "黄金" : "青铜");
+        }
     }
 
     /**
@@ -307,68 +357,100 @@ public class MemberController {
     }
 
     /**
-     * 更新会员资料（昵称、头像、性别、生日、手机号、免密支付）
+     * 更新会员资料
      */
     @PutMapping("/{id}")
+    @Transactional(rollbackFor = Exception.class)
     public Result<?> updateMember(@PathVariable Long id, @RequestBody Map<String, Object> params) {
         User user = userService.getById(id);
         if (user == null) {
             return Result.error("会员不存在");
         }
+
+        LambdaUpdateWrapper<User> wrapper = new LambdaUpdateWrapper<User>().eq(User::getId, id);
+
         if (params.containsKey("nickname")) {
-            user.setNickname(params.get("nickname") != null ? params.get("nickname").toString().trim() : null);
+            String nickname = params.get("nickname") != null ? params.get("nickname").toString().trim() : null;
+            wrapper.set(User::getNickname, nickname);
         }
         if (params.containsKey("avatar")) {
-            user.setAvatar(params.get("avatar") != null ? params.get("avatar").toString() : null);
+            String rawAvatar = params.get("avatar") != null ? params.get("avatar").toString() : null;
+            String saved = imageStorageService.saveBase64ImageIfNeeded(rawAvatar, "user-avatar");
+            wrapper.set(User::getAvatar, saved);
         }
         if (params.containsKey("gender")) {
             Integer gender = RequestValueUtil.toInteger(params.get("gender"));
-            user.setGender(gender == null ? 0 : gender);
+            wrapper.set(User::getGender, gender == null ? 0 : gender);
         }
         if (params.containsKey("birthday")) {
             Object b = params.get("birthday");
-            if (b == null || b.toString().isEmpty()) {
-                user.setBirthday(null);
-            } else {
+            LocalDate birthday = null;
+            if (b != null && !b.toString().isEmpty()) {
                 String s = b.toString();
                 try {
                     if (s.length() <= 7) {
                         String[] parts = s.split("-");
                         int month = Integer.parseInt(parts[0].trim());
                         int day = Integer.parseInt(parts[1].trim());
-                        user.setBirthday(LocalDate.of(Year.now().getValue(), month, day));
+                        birthday = LocalDate.of(Year.now().getValue(), month, day);
                     } else {
                         String dateStr = s.length() >= 10 ? s.substring(0, 10) : s;
-                        user.setBirthday(LocalDate.parse(dateStr));
+                        birthday = LocalDate.parse(dateStr);
                     }
-                } catch (Exception e) {
-                    user.setBirthday(null);
-                }
+                } catch (Exception ignored) {}
             }
+            wrapper.set(User::getBirthday, birthday);
         }
         if (params.containsKey("phone")) {
             String phone = params.get("phone") != null ? params.get("phone").toString().trim() : null;
             if (phone != null && !phone.isEmpty()) {
-                user.setPhone(phone);
+                wrapper.set(User::getPhone, phone);
             }
         }
         if (params.containsKey("noPasswordPay")) {
             Integer noPasswordPay = RequestValueUtil.toInteger(params.get("noPasswordPay"));
-            user.setNoPasswordPay(noPasswordPay == null ? 0 : noPasswordPay);
+            wrapper.set(User::getNoPasswordPay, noPasswordPay == null ? 0 : noPasswordPay);
         }
-        userService.updateById(user);
+        if (params.containsKey("level")) {
+            Integer level = RequestValueUtil.toInteger(params.get("level"));
+            if (level != null && level >= 1 && level <= 3) {
+                int minExp = level >= 3 ? 1000 : level >= 2 ? 500 : 1;
+                int currentExp = minExp;
+                wrapper.set(User::getLevel, level);
+                wrapper.set(User::getCurrentExp, currentExp);
+                wrapper.set(User::getNextLevelExp, 1000);
+            }
+        }
+
+        userMapper.update(null, wrapper);
         return Result.success();
     }
 
     private void applyPrivilegeBody(MemberPrivilege one, Map<String, Object> body) {
         if (body == null) return;
         if (body.containsKey("name")) one.setName(RequestValueUtil.toStringValue(body.get("name")));
-        if (body.containsKey("icon")) one.setIcon(RequestValueUtil.toStringValue(body.get("icon")));
+        if (body.containsKey("icon")) {
+            one.setIcon(imageStorageService.saveBase64ImageIfNeeded(RequestValueUtil.toStringValue(body.get("icon")), "member-privilege"));
+        }
         if (body.containsKey("type")) one.setType(RequestValueUtil.toStringValue(body.get("type")));
         if (body.containsKey("description")) one.setDescription(RequestValueUtil.toStringValue(body.get("description")));
         if (body.containsKey("detailText")) one.setDetailText(RequestValueUtil.toStringValue(body.get("detailText")));
         if (body.containsKey("relatedCouponId")) one.setRelatedCouponId(RequestValueUtil.toLong(body.get("relatedCouponId")));
         if (body.containsKey("relatedDiscount")) one.setRelatedDiscount(RequestValueUtil.toBigDecimal(body.get("relatedDiscount")));
+        if (body.containsKey("minLevel")) {
+            Integer minLevel = RequestValueUtil.toInteger(body.get("minLevel"));
+            one.setMinLevel(minLevel != null && minLevel >= 1 ? minLevel : 1);
+        }
+        if (body.containsKey("claimPeriod")) {
+            String period = RequestValueUtil.toStringValue(body.get("claimPeriod"));
+            if (period != null && (period.equals("daily") || period.equals("weekly") || period.equals("monthly") || period.equals("once"))) {
+                one.setClaimPeriod(period);
+            }
+        }
+        if (body.containsKey("claimLimit")) {
+            Integer limit = RequestValueUtil.toInteger(body.get("claimLimit"));
+            one.setClaimLimit(limit != null && limit >= 1 ? limit : 1);
+        }
         if (body.containsKey("isActive")) {
             Integer active = RequestValueUtil.toInteger(body.get("isActive"));
             one.setIsActive(active == null ? null : active == 1);

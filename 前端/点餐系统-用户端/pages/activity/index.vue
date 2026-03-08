@@ -1,87 +1,68 @@
 <template>
 	<view class="activity-page">
-		<!-- 头部氛围区 -->
-		<view class="activity-header">
-			<view class="activity-header__bg"></view>
-			<view class="activity-header__card">
-				<u-swiper
-					:list="bannerListForSwiper"
-					:keyName="'imageUrl'"
-					height="260"
-					:border-radius="18"
-				></u-swiper>
-				<view class="activity-header__marquee">
-					<u-icon name="volume-up" color="#FFE082" size="24"></u-icon>
-					<view class="activity-header__marquee-text u-line-1">
-						{{ marqueeText }}
-					</view>
-				</view>
-			</view>
-		</view>
-
 		<!-- 每日签到 -->
 		<view class="section">
 			<view class="section__title">每日签到</view>
-			<view class="checkin">
+			<view v-if="!checkInState.hasConfig" class="checkin checkin--empty">
+				<text class="checkin__empty-text">暂未开放签到，敬请期待</text>
+			</view>
+			<template v-else>
+				<view class="checkin" :class="{ 'checkin--grid': isCheckinGrid }">
+					<!-- ≤7 天：横向一排 -->
+					<view v-if="!isCheckinGrid" class="checkin__row">
+						<view
+							v-for="item in checkInState.rewardsConfig"
+							:key="item.day"
+							class="checkin__item"
+						>
+							<view
+								class="checkin__circle"
+								:class="{
+									'checkin__circle--done': item.day <= checkInState.continueDays,
+									'checkin__circle--big': item.isBigReward
+								}"
+							>
+								<text v-if="item.day <= checkInState.continueDays">✓</text>
+								<text v-else>{{ item.day }}</text>
+							</view>
+							<view class="checkin__rewards">
+								<view class="checkin__reward">+{{ item.points }}积分</view>
+								<view v-if="item.hasCoupon" class="checkin__coupon">券</view>
+							</view>
+						</view>
+					</view>
+					<!-- >7 天：竖向网格，每行 6 个 -->
+					<view v-else class="checkin__grid">
+						<view
+							v-for="item in checkInState.rewardsConfig"
+							:key="item.day"
+							class="checkin__item checkin__item--grid"
+						>
+							<view
+								class="checkin__circle checkin__circle--grid"
+								:class="{
+									'checkin__circle--done': item.day <= checkInState.continueDays,
+									'checkin__circle--big': item.isBigReward
+								}"
+							>
+								<text v-if="item.day <= checkInState.continueDays">✓</text>
+								<text v-else>{{ item.day }}</text>
+							</view>
+							<view class="checkin__rewards checkin__rewards--grid">
+								<view class="checkin__reward checkin__reward--grid">+{{ item.points }}积分</view>
+								<view v-if="item.hasCoupon" class="checkin__coupon checkin__coupon--grid">券</view>
+							</view>
+						</view>
+					</view>
+				</view>
 				<view
-					v-for="item in checkInState.rewardsConfig"
-					:key="item.day"
-					class="checkin__item"
+					class="checkin__btn"
+					:class="{ 'checkin__btn--disabled': checkInState.hasCheckedInToday }"
+					@click="onCheckIn"
 				>
-					<view
-						class="checkin__circle"
-						:class="{
-							'checkin__circle--done': item.day <= checkInState.continueDays,
-							'checkin__circle--big': item.isBigReward
-						}"
-					>
-						<text v-if="item.day <= checkInState.continueDays">✓</text>
-						<text v-else>{{ item.day }}</text>
-					</view>
-					<view class="checkin__reward">
-						+{{ item.points }}积分
-					</view>
+					{{ checkInState.hasCheckedInToday ? '今日已签到' : '立即签到' }}
 				</view>
-			</view>
-			<view
-				class="checkin__btn"
-				:class="{ 'checkin__btn--disabled': checkInState.hasCheckedInToday }"
-				@click="onCheckIn"
-			>
-				{{ checkInState.hasCheckedInToday ? '今日已签到' : '立即签到' }}
-			</view>
-		</view>
-
-		<!-- 核心游戏区 -->
-		<view class="section">
-			<view class="section__title">欢乐游乐场</view>
-			<view class="game-zone">
-				<view class="game-card game-card--wheel" @click="openLuckyWheel">
-					<view class="game-card__badge">100%中奖</view>
-					<view class="game-card__title">幸运大转盘</view>
-					<view class="game-card__desc">赢免单 / 大额券</view>
-				</view>
-				<view class="game-card game-card--scratch" @click="openScratch">
-					<view class="game-card__badge">今日运势</view>
-					<view class="game-card__title">手气刮刮乐</view>
-					<view class="game-card__desc">轻轻一刮有惊喜</view>
-				</view>
-			</view>
-		</view>
-
-		<!-- 邀请裂变 -->
-		<view class="section">
-			<view class="section__title">邀请有礼</view>
-			<view class="invite-card" @click="onInvite">
-				<view class="invite-card__left">
-					<view class="invite-card__title">邀请好友一起吃</view>
-					<view class="invite-card__desc">你得 20 元券， TA 得新人礼包</view>
-					<view class="invite-card__count">已邀请 {{ invitedCount }} 人</view>
-				</view>
-				<view class="invite-card__right">
-					<view class="invite-card__btn">去邀请</view>
-				</view>
-			</view>
+			</template>
 		</view>
 
 		<!-- 活动列表 -->
@@ -89,21 +70,31 @@
 			<view class="section__title">正在进行</view>
 			<view class="campaign-list">
 				<view
-				class="campaign-item"
-				v-for="item in visibleCampaigns"
-				:key="item.id"
-					@click="openCampaign(item)"
+					class="campaign-item"
+					v-for="item in visibleCampaigns"
+					:key="item.id"
 				>
 					<image class="campaign-item__cover" :src="assetUrl(item.coverImage)" mode="aspectFill"></image>
 					<view class="campaign-item__info">
 						<view class="campaign-item__title u-line-2">{{ item.title }}</view>
 						<view class="campaign-item__subtitle u-line-1">{{ item.subtitle }}</view>
-					<view class="campaign-item__meta">
+						<view class="campaign-item__meta">
 						<view class="campaign-item__tag" v-if="item.tag">{{ item.tag }}</view>
 						<view class="campaign-item__status">
 							{{ getCampaignStatus(item) }}
 						</view>
 					</view>
+						<view class="campaign-item__action">
+							<view
+								v-if="item.canParticipate"
+								class="campaign-item__btn"
+								@click.stop="onParticipate(item)"
+							>立即参与</view>
+							<view v-else class="campaign-item__btn campaign-item__btn--done">已参与</view>
+							<view v-if="item.maxParticipants > 0" class="campaign-item__quota">
+								剩余 {{ item.maxParticipants - item.participantCount }} 名额
+							</view>
+						</view>
 					</view>
 				</view>
 			</view>
@@ -112,38 +103,28 @@
 </template>
 
 <script>
-	import { getCampaigns, getBanners } from '@/common/api.js';
+	import { getCampaigns, getCheckinConfig, doCheckin, participateCampaign, getProfile } from '@/common/api.js';
 	export default {
 		data() {
 			return {
-				bannerList: [],
-				marqueeText: '恭喜 138****8888 刚刚抽中了 100 元现金券！',
 				checkInState: {
 					hasCheckedInToday: false,
-					continueDays: 2,
-					rewardsConfig: [
-						{ day: 1, points: 5, isBigReward: false },
-						{ day: 2, points: 5, isBigReward: false },
-						{ day: 3, points: 15, isBigReward: true },
-						{ day: 4, points: 5, isBigReward: false },
-						{ day: 5, points: 5, isBigReward: false },
-						{ day: 6, points: 10, isBigReward: false },
-						{ day: 7, points: 30, isBigReward: true }
-					]
+					continueDays: 0,
+					rewardsConfig: []
 				},
-				invitedCount: 0,
-			campaigns: []
+				campaigns: []
 			}
 		},
 	onLoad() {
-		this.loadActivityData();
+		this.loadData();
 	},
 	onShow() {
-		this.loadActivityData();
+		this.loadData();
 	},
 	computed: {
-		bannerListForSwiper() {
-			return (this.bannerList || []).map(b => ({ ...b, imageUrl: this.assetUrl(b.imageUrl) }));
+		/** 大于 7 天时用竖向网格（支持 28/29/30/31 等任意天数） */
+		isCheckinGrid() {
+			return (this.checkInState.rewardsConfig || []).length > 7;
 		},
 		visibleCampaigns() {
 			const now = Date.now();
@@ -154,26 +135,13 @@
 		}
 	},
 	methods: {
-		async loadActivityData() {
+		/** 下拉刷新：重新拉取活动与签到配置并渲染 */
+		async loadData() {
+			await Promise.all([this.loadCampaigns(), this.loadCheckinConfig()]);
+		},
+		async loadCampaigns() {
 			try {
-				const [banners, campaigns] = await Promise.all([
-					getBanners('activity'),
-					getCampaigns()
-				]);
-				this.bannerList = (banners || []).map((b, idx) => ({
-					id: b.id || ('b' + idx),
-					imageUrl: b.image || '',
-					linkUrl: b.jumpUrl || '',
-					title: b.title || ''
-				}));
-				if (!this.bannerList.length) {
-					this.bannerList = [{
-						id: 'fallback',
-						imageUrl: '/static/activity/banner-1.jpg',
-						linkUrl: '',
-						title: '活动中心'
-					}];
-				}
+				const campaigns = await getCampaigns();
 				this.campaigns = (campaigns || []).map((c, idx) => ({
 					id: c.id || ('c' + idx),
 					title: c.title || '',
@@ -183,7 +151,14 @@
 					startTime: c.startTime || '',
 					endTime: c.endTime || '',
 					tag: c.tag || '',
-					reward: c.reward || {}
+					reward: c.reward || {},
+					participantCount: c.participantCount || 0,
+					maxParticipants: c.maxParticipants || 0,
+					perUserLimit: c.perUserLimit || 1,
+					canParticipate: c.canParticipate !== false,
+					userParticipated: c.userParticipated || 0,
+					fulfillMode: c.fulfillMode || 'instant',
+					targetScope: c.targetScope || 'all'
 				}));
 			} catch (e) {
 				// ignore
@@ -197,274 +172,270 @@
 			if (now > end) return '已结束';
 			return '进行中';
 		},
-		onCheckIn() {
+		async loadCheckinConfig() {
+				if (!uni.getStorageSync('token')) {
+					this.checkInState.hasConfig = true;
+					this.checkInState.rewardsConfig = [
+						{ day: 1, points: 5, isBigReward: false, hasCoupon: false },
+						{ day: 2, points: 5, isBigReward: false, hasCoupon: false },
+						{ day: 3, points: 5, isBigReward: false, hasCoupon: false },
+						{ day: 4, points: 5, isBigReward: false, hasCoupon: false },
+						{ day: 5, points: 5, isBigReward: false, hasCoupon: false },
+						{ day: 6, points: 5, isBigReward: false, hasCoupon: false },
+						{ day: 7, points: 50, isBigReward: true, hasCoupon: false }
+					];
+					return Promise.resolve();
+				}
+				try {
+					const data = await getCheckinConfig();
+					const hasRules = data && data.rules && Array.isArray(data.rules) && data.rules.length > 0;
+					this.checkInState.hasConfig = !!hasRules;
+					if (hasRules) {
+						const maxPoints = Math.max(...data.rules.map(r => Number(r.rewardPoints || 0)));
+						this.checkInState.rewardsConfig = data.rules.map(r => {
+							const couponId = r.rewardCouponId;
+							const hasCoupon = couponId != null && String(couponId).trim() !== '';
+							return {
+								day: r.day,
+								points: r.rewardPoints || 5,
+								isBigReward: Number(r.rewardPoints || 0) >= maxPoints && maxPoints > 5,
+								hasCoupon
+							};
+						});
+					} else {
+						this.checkInState.rewardsConfig = [];
+					}
+					this.checkInState.hasCheckedInToday = !!data && !!data.todayChecked;
+					this.checkInState.continueDays = (data && data.consecutiveDays) || 0;
+				} catch (e) {
+					this.checkInState.hasConfig = false;
+					this.checkInState.rewardsConfig = [];
+				}
+			},
+			async onCheckIn() {
 				if (this.checkInState.hasCheckedInToday) {
-					uni.showToast({
-						title: '今天已经签过到啦',
-						icon: 'none'
-					});
+					uni.showToast({ title: '今天已经签过到啦', icon: 'none' });
 					return;
 				}
-				this.checkInState.hasCheckedInToday = true;
-				this.checkInState.continueDays = Math.min(
-					this.checkInState.continueDays + 1,
-					this.checkInState.rewardsConfig.length
-				);
-				uni.showToast({
-					title: '签到成功，积分到账',
-					icon: 'success'
-				});
+				if (!uni.getStorageSync('token')) {
+					uni.showToast({ title: '请先登录', icon: 'none' });
+					return;
+				}
+				try {
+					const res = await doCheckin();
+					this.checkInState.hasCheckedInToday = true;
+					this.checkInState.continueDays = res.consecutiveDays || (this.checkInState.continueDays + 1);
+					let msg = '签到成功，+' + (res.rewardPoints || 0) + '积分';
+					if (res.rewardCouponId) msg += '，获得优惠券';
+					uni.showToast({ title: msg, icon: 'success', duration: 2000 });
+					// 拉取最新用户信息，使积分在「我的」、积分商城、钱包等全站生效
+					try {
+						const profile = await getProfile();
+						if (profile && (profile.points != null || profile.consecutiveCheckinDays != null)) {
+							const prev = uni.getStorageSync('userInfo') || {};
+							uni.setStorageSync('userInfo', { ...prev, ...profile });
+						}
+					} catch (_) {}
+				} catch (e) {
+					uni.showToast({ title: (e && e.message) || '签到失败', icon: 'none' });
+				}
 			},
-			openLuckyWheel() {
-				uni.showToast({
-					title: '后续可接入抽奖大转盘',
-					icon: 'none'
-				});
-			},
-			openScratch() {
-				uni.showToast({
-					title: '后续可接入刮刮乐玩法',
-					icon: 'none'
-				});
-			},
-			onInvite() {
-				uni.showToast({
-					title: '点击右上角分享给好友即可邀请',
-					icon: 'none'
-				});
-			},
-			openCampaign(item) {
-				uni.showToast({
-					title: item.title,
-					icon: 'none'
-				});
+			async onParticipate(item) {
+				if (!uni.getStorageSync('token')) {
+					uni.showToast({ title: '请先登录', icon: 'none' });
+					return;
+				}
+				const isUnconditional = item.targetScope === 'all' && item.fulfillMode === 'instant';
+				if (isUnconditional) {
+					try {
+						const res = await participateCampaign(item.id);
+						item.canParticipate = false;
+						item.userParticipated = (item.userParticipated || 0) + 1;
+						item.participantCount = (item.participantCount || 0) + 1;
+						const msg = (res && res.message) || '参与成功';
+						uni.showToast({ title: msg, icon: 'success', duration: 2000 });
+					} catch (e) {
+						uni.showToast({ title: (e && e.message) || '参与失败', icon: 'none' });
+					}
+				} else {
+					uni.setStorageSync('pendingCampaignId', item.id);
+					uni.switchTab({ url: '/pages/menu/menu' });
+				}
 			}
 		}
 	}
 </script>
 
 <style lang="scss">
+	/* 与全站统一：浅色页、白卡片、炭灰强调，无金、低调沉稳 */
 	.activity-page {
 		min-height: 100vh;
-		background: linear-gradient(180deg, #3f1c7d 0%, #8e24aa 40%, #d81b60 80%, #f4511e 100%);
+		background: #f5f2ef;
 		padding-bottom: 40rpx;
 	}
 
-	.activity-header {
-		position: relative;
-
-		&__bg {
-			height: 320rpx;
-		}
-
-		&__card {
-			position: absolute;
-			left: 0;
-			right: 0;
-			top: 80rpx;
-			margin: 0 30rpx;
-			padding: 20rpx 20rpx 16rpx;
-			border-radius: 22rpx;
-			background: linear-gradient(135deg, rgba(255, 255, 255, 0.15), rgba(255, 255, 255, 0.05));
-			box-shadow: 0 16rpx 40rpx rgba(0, 0, 0, 0.35);
-			backdrop-filter: blur(10rpx);
-		}
-
-		&__marquee {
-			margin-top: 14rpx;
-			display: flex;
-			align-items: center;
-			background: rgba(0, 0, 0, 0.4);
-			border-radius: 999rpx;
-			padding: 6rpx 14rpx;
-		}
-
-		&__marquee-text {
-			color: #fff7e6;
-			font-size: 22rpx;
-			margin-left: 8rpx;
-		}
-	}
-
 	.section {
-		margin: 220rpx 20rpx 0;
+		margin: 36rpx 20rpx 0;
 
 		&:first-of-type {
-			margin-top: 220rpx;
+			margin-top: 0rpx;
 		}
 
 		&__title {
-			color: #ffffff;
+			color: #2c2c2c;
 			font-size: 30rpx;
-			font-weight: bold;
+			font-weight: 600;
+			letter-spacing: 0.5rpx;
 			margin-bottom: 12rpx;
 		}
 	}
 
 	.checkin {
-		display: flex;
-		justify-content: space-between;
 		padding: 18rpx 18rpx 10rpx;
-		border-radius: 18rpx;
-		background: rgba(0, 0, 0, 0.35);
+		border-radius: 16rpx;
+		background: #ffffff;
+		border: 1rpx solid rgba(0, 0, 0, 0.06);
+		box-shadow: 0 2rpx 8rpx rgba(0, 0, 0, 0.04);
+
+		&--empty {
+			justify-content: center;
+			align-items: center;
+			min-height: 120rpx;
+			display: flex;
+		}
+
+		&--grid {
+			padding: 14rpx 10rpx 10rpx;
+		}
+
+		&__empty-text {
+			color: #6b6b6b;
+			font-size: 28rpx;
+		}
+
+		&__row {
+			display: flex;
+			justify-content: space-between;
+			align-items: flex-start;
+		}
+
+		&__grid {
+			display: flex;
+			flex-wrap: wrap;
+			justify-content: space-between;
+		}
 
 		&__item {
-			flex: 1;
 			align-items: center;
 			display: flex;
 			flex-direction: column;
+			margin-bottom: 8rpx;
+
+			&--grid {
+				width: calc(100% / 6);
+				box-sizing: border-box;
+				flex: 0 0 calc(100% / 6);
+				margin-bottom: 14rpx;
+			}
 		}
 
 		&__circle {
-			width: 56rpx;
-			height: 56rpx;
+			width: 52rpx;
+			height: 52rpx;
 			border-radius: 999rpx;
-			background: rgba(255, 255, 255, 0.16);
-			color: #ffeb3b;
+			background: transparent;
+			border: 1rpx solid #d8d8d8;
+			color: #5c5c5c;
 			display: flex;
 			align-items: center;
 			justify-content: center;
 			font-size: 26rpx;
 			margin-bottom: 6rpx;
+
+			&--grid {
+				width: 44rpx;
+				height: 44rpx;
+				font-size: 22rpx;
+				margin-bottom: 4rpx;
+			}
 		}
 
 		&__circle--done {
-			background: linear-gradient(135deg, #ffd54f, #ff6f00);
-			color: #4e342e;
+			background: #e8e8e8;
+			border-color: #c8c8c8;
+			color: #2c2c2c;
 		}
 
 		&__circle--big {
-			transform: scale(1.15);
-			box-shadow: 0 0 0 4rpx rgba(255, 234, 0, 0.3);
+			background: #4a4a4a;
+			border-color: #4a4a4a;
+			color: #ffffff;
+		}
+
+		&__rewards {
+			display: flex;
+			flex-direction: column;
+			align-items: center;
+			gap: 2rpx;
+
+			&--grid {
+				gap: 0;
+			}
 		}
 
 		&__reward {
 			font-size: 20rpx;
-			color: #ffe082;
+			color: #6b6b6b;
+			white-space: nowrap;
+
+			&--grid {
+				font-size: 18rpx;
+			}
+		}
+
+		&__coupon {
+			font-size: 18rpx;
+			color: #4a4a4a;
+			line-height: 1.2;
+
+			&--grid {
+				font-size: 16rpx;
+			}
 		}
 
 		&__btn {
 			margin-top: 14rpx;
 			height: 80rpx;
-			border-radius: 999rpx;
-			background: linear-gradient(135deg, #ffeb3b, #ff9800);
+			border-radius: 12rpx;
+			background: #4a4a4a;
+			border: none;
 			display: flex;
 			align-items: center;
 			justify-content: center;
-			color: #4e342e;
-			font-size: 30rpx;
-			font-weight: bold;
-			box-shadow: 0 10rpx 25rpx rgba(255, 193, 7, 0.6);
+			color: #ffffff;
+			font-size: 28rpx;
+			font-weight: 500;
 		}
 
 		&__btn--disabled {
-			background: rgba(255, 255, 255, 0.4);
-			color: #8d6e63;
-			box-shadow: none;
-		}
-	}
-
-	.game-zone {
-		display: flex;
-		margin-top: 10rpx;
-	}
-
-	.game-card {
-		flex: 1;
-		height: 180rpx;
-		border-radius: 18rpx;
-		margin-right: 12rpx;
-		padding: 18rpx;
-		position: relative;
-		overflow: hidden;
-		color: #ffffff;
-
-		&:last-child {
-			margin-right: 0;
-		}
-
-		&--wheel {
-			background: radial-gradient(circle at top left, #ffeb3b, #d32f2f);
-		}
-
-		&--scratch {
-			background: radial-gradient(circle at top right, #b39ddb, #7b1fa2);
-		}
-
-		&__badge {
-			position: absolute;
-			top: 10rpx;
-			right: 14rpx;
-			padding: 4rpx 10rpx;
-			border-radius: 999rpx;
-			background: rgba(0, 0, 0, 0.35);
-			font-size: 20rpx;
-		}
-
-		&__title {
-			font-size: 28rpx;
-			font-weight: bold;
-			margin-bottom: 4rpx;
-		}
-
-		&__desc {
-			font-size: 22rpx;
-			opacity: 0.9;
-		}
-	}
-
-	.invite-card {
-		margin-top: 6rpx;
-		padding: 20rpx 22rpx;
-		border-radius: 18rpx;
-		background: linear-gradient(135deg, #ffcc80, #ff7043);
-		display: flex;
-		align-items: center;
-		color: #4e342e;
-
-		&__left {
-			flex: 1;
-		}
-
-		&__title {
-			font-size: 28rpx;
-			font-weight: bold;
-			margin-bottom: 4rpx;
-		}
-
-		&__desc {
-			font-size: 22rpx;
-			margin-bottom: 4rpx;
-		}
-
-		&__count {
-			font-size: 20rpx;
-		}
-
-		&__right {
-			margin-left: 16rpx;
-		}
-
-		&__btn {
-			padding: 10rpx 18rpx;
-			border-radius: 999rpx;
-			border: 2rpx solid rgba(255, 255, 255, 0.85);
-			color: #ffffff;
-			font-size: 24rpx;
+			background: #e0e0e0;
+			color: #8a8a8a;
 		}
 	}
 
 	.campaign-list {
 		margin-top: 6rpx;
-		border-radius: 18rpx;
-		background: rgba(255, 255, 255, 0.06);
-		backdrop-filter: blur(10rpx);
+		border-radius: 16rpx;
+		background: #ffffff;
+		border: 1rpx solid rgba(0, 0, 0, 0.06);
+		box-shadow: 0 2rpx 8rpx rgba(0, 0, 0, 0.04);
+		overflow: hidden;
 	}
 
 	.campaign-item {
 		display: flex;
-		padding: 16rpx;
-		border-bottom: 1rpx solid rgba(255, 255, 255, 0.08);
+		padding: 20rpx 16rpx;
+		border-bottom: 1rpx solid rgba(0, 0, 0, 0.06);
 
 		&:last-child {
 			border-bottom-width: 0;
@@ -473,8 +444,9 @@
 		&__cover {
 			width: 140rpx;
 			height: 100rpx;
-			border-radius: 12rpx;
-			margin-right: 12rpx;
+			border-radius: 10rpx;
+			margin-right: 16rpx;
+			background: #f0f0f0;
 		}
 
 		&__info {
@@ -482,13 +454,14 @@
 		}
 
 		&__title {
-			color: #ffffff;
+			color: #2c2c2c;
 			font-size: 26rpx;
+			font-weight: 500;
 			margin-bottom: 4rpx;
 		}
 
 		&__subtitle {
-			color: #ffe0b2;
+			color: #6b6b6b;
 			font-size: 22rpx;
 			margin-bottom: 6rpx;
 		}
@@ -501,12 +474,38 @@
 
 		&__tag {
 			font-size: 20rpx;
-			color: #ffeb3b;
+			color: #5c5c5c;
 		}
 
 		&__status {
 			font-size: 20rpx;
-			color: #f8bbd0;
+			color: #6b6b6b;
+		}
+
+		&__action {
+			display: flex;
+			align-items: center;
+			margin-top: 8rpx;
+			gap: 12rpx;
+		}
+
+		&__btn {
+			font-size: 22rpx;
+			padding: 6rpx 20rpx;
+			border-radius: 8rpx;
+			background: #4a4a4a;
+			color: #ffffff;
+			font-weight: 500;
+		}
+
+		&__btn--done {
+			background: #e8e8e8;
+			color: #6b6b6b;
+		}
+
+		&__quota {
+			font-size: 20rpx;
+			color: #8a8a8a;
 		}
 	}
 </style>

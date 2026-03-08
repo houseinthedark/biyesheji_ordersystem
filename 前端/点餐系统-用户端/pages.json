@@ -13,13 +13,21 @@
 		{
 			"path": "pages/activity/index",
 			"style": {
-				"navigationBarTitleText": "活动中心"
+				"navigationBarTitleText": "活动中心",
+				"navigationBarBackgroundColor": "#f5f2ef"
 			}
 		},
 		{
 			"path": "pages/mall/index",
 			"style": {
 				"navigationBarTitleText": "积分商城"
+			}
+		},
+		{
+			"path": "pages/mall/exchange-records",
+			"style": {
+				"navigationBarTitleText": "兑换记录",
+				"backgroundColor": "#F5F5F5"
 			}
 		},
 		{
@@ -68,7 +76,7 @@
 			"path": "pages/coupon-center/index",
 			"style": {
 				"navigationBarTitleText": "领券中心",
-				"backgroundColor": "#F5F7FA"
+				"backgroundColor": "#f5f2ef"
 			}
 		},
 		{
@@ -135,6 +143,13 @@
 			}
 		},
 		{
+			"path": "pages/coupon/my-coupons",
+			"style": {
+				"navigationBarTitleText": "我的优惠券",
+				"backgroundColor": "#F5F7FA"
+			}
+		},
+		{
 			"path": "pages/tools/api-health",
 			"style": {
 				"navigationBarTitleText": "接口健康检查",
@@ -152,6 +167,12 @@
 					"path": "index/indexSettlement",
 					"style": {
 						"navigationBarTitleText": "确认订单"
+					}
+				},
+				{
+					"path": "index/payMethod",
+					"style": {
+						"navigationBarTitleText": "选择支付方式"
 					}
 				},
 				{
@@ -180,7 +201,9 @@
 		"navigationBarTextStyle": "black",
 		"navigationBarTitleText": "七云菜馆智能点餐",
 		"navigationBarBackgroundColor": "#ffffff",
-		"backgroundColor": "#ffffff"
+		"backgroundColor": "#ffffff",
+		"enablePullDownRefresh": true,
+		"backgroundTextStyle": "dark"
 	},
 	"uniIdRouter": {},
 	"tabBar": {

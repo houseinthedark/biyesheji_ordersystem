@@ -70,6 +70,10 @@
 			this.loadAddressList();
 		},
 		methods: {
+			/** 下拉刷新：重新拉取地址列表并渲染 */
+			loadData() {
+				return this.loadAddressList();
+			},
 			goBack() {
 				uni.navigateBack();
 			},

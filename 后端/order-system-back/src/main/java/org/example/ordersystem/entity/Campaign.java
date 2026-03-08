@@ -35,6 +35,16 @@ public class Campaign {
     private Integer participantCount;
     @TableField("page_views")
     private Integer pageViews;
+    @TableField("per_user_limit")
+    private Integer perUserLimit;
+    @TableField("max_participants")
+    private Integer maxParticipants;
+    @TableField("min_spend")
+    private java.math.BigDecimal minSpend;
+    @TableField("fulfill_mode")
+    private String fulfillMode;
+    @TableField("rule_description")
+    private String ruleDescription;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 }

@@ -40,17 +40,17 @@
         </el-table-column>
         <el-table-column label="标签" width="200">
           <template #default="{ row }">
-            <el-tag v-for="tag in row.tags" :key="tag" size="small" style="margin: 2px">{{ tag }}</el-tag>
+            <el-tag v-for="tag in (row.tags || [])" :key="tag" size="small" style="margin: 2px">{{ tag }}</el-tag>
           </template>
         </el-table-column>
         <el-table-column prop="content" label="评价内容" min-width="250" show-overflow-tooltip />
         <el-table-column label="图片" width="120">
           <template #default="{ row }">
             <el-image
-              v-for="img in row.images.slice(0, 3)"
+              v-for="img in (row.images || []).slice(0, 3)"
               :key="img"
               :src="getAssetUrl(img)"
-              :preview-src-list="row.images?.map((i: string) => getAssetUrl(i))"
+              :preview-src-list="(row.images || []).map((i: string) => getAssetUrl(i))"
               fit="cover"
               style="width: 36px; height: 36px; margin-right: 4px; border-radius: 4px"
             />

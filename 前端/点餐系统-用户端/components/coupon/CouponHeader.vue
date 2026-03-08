@@ -8,12 +8,12 @@
         </view>
       </view>
       <view class="coupon-header__subtitle">
-        今日好券已更新，最高省 ¥50
+        {{ subtitleText }}
       </view>
       <view class="coupon-header__banner">
         <view class="coupon-header__banner-left">
           <text class="coupon-header__banner-main">下单前先领券</text>
-          <text class="coupon-header__banner-sub">平均每单可省 ¥12.6</text>
+          <text class="coupon-header__banner-sub">{{ avgSavingText }}</text>
         </view>
         <view class="coupon-header__banner-right">
           <view class="coupon-header__badge">
@@ -27,7 +27,31 @@
 
 <script>
 export default {
-  name: 'CouponHeader'
+  name: 'CouponHeader',
+  props: {
+    /** 当前可领券中的最高面额（元），用于展示“最高省 ¥xx” */
+    maxSaving: { type: Number, default: 0 },
+    /** 当前可领券的平均面额（元），用于展示“平均每单可省 ¥xx” */
+    avgSaving: { type: Number, default: 0 }
+  },
+  computed: {
+    subtitleText() {
+      const n = this.maxSaving != null && this.maxSaving > 0 ? Number(this.maxSaving) : 0
+      if (n > 0) {
+        const str = n % 1 === 0 ? String(n) : n.toFixed(2)
+        return '今日好券已更新，最高省 ¥' + str
+      }
+      return '今日好券已更新，先领再用更划算'
+    },
+    avgSavingText() {
+      const n = this.avgSaving != null && this.avgSaving > 0 ? Number(this.avgSaving) : 0
+      if (n > 0) {
+        const str = n % 1 === 0 ? String(n) : n.toFixed(2)
+        return '平均每单可省 ¥' + str
+      }
+      return '领券下单立减'
+    }
+  }
 }
 </script>
 

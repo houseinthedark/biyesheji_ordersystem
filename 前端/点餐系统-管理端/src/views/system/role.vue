@@ -53,7 +53,7 @@
         ref="treeRef"
         :data="permTree"
         show-checkbox
-        node-key="id"
+        node-key="code"
         :default-checked-keys="permRole?.permissions || []"
         :props="{ label: 'name', children: 'children' }"
       />
@@ -66,7 +66,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, onMounted } from 'vue'
+import { ref, reactive, onMounted, nextTick } from 'vue'
 import type { FormInstance, FormRules } from 'element-plus'
 import { ElMessage } from 'element-plus'
 import {
@@ -145,6 +145,9 @@ async function submitForm() {
 function openPermDialog(row: Role) {
   permRole.value = row
   permVisible.value = true
+  nextTick(() => {
+    treeRef.value?.setCheckedKeys(row.permissions || [])
+  })
 }
 
 async function savePerm() {

@@ -4,13 +4,22 @@ import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import org.example.ordersystem.entity.Coupon;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
+import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Update;
+
+import java.util.List;
 
 /**
  * 优惠券Mapper
  */
 @Mapper
 public interface CouponMapper extends BaseMapper<Coupon> {
+
+    /**
+     * 查询所有优惠券 id，按 id 升序，用于「空了既补」计算最小可用 id
+     */
+    @Select("SELECT id FROM coupon ORDER BY id")
+    List<Long> selectAllIdsOrderById();
 
     /**
      * 领取优惠券（乐观锁）

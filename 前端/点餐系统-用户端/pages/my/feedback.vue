@@ -179,7 +179,7 @@ export default {
         })
         uni.hideLoading()
         uni.showToast({ title: '反馈已收到，积分审核后发放', icon: 'none' })
-        setTimeout(() => uni.navigateBack(), 1200)
+        uni.switchTab({ url: '/pages/index/index' })
       } catch (e) {
         uni.hideLoading()
         uni.showToast({ title: e.message || '提交失败', icon: 'none' })

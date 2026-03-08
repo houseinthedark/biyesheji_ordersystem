@@ -7,9 +7,7 @@
         </el-form-item>
         <el-form-item label="等级">
           <el-select v-model="query.level" placeholder="全部" clearable style="width: 120px">
-            <el-option :value="1" label="Lv1 青铜" />
-            <el-option :value="2" label="Lv2 黄金" />
-            <el-option :value="3" label="Lv3 黑金" />
+            <el-option v-for="lv in levelOptions" :key="lv.level" :value="lv.level" :label="`Lv${lv.level} ${lv.name}`" />
           </el-select>
         </el-form-item>
         <el-form-item label="状态">
@@ -47,9 +45,9 @@
         <el-table-column label="成长值" width="160">
           <template #default="{ row }">
             <el-progress
-              :percentage="Math.min((row.currentExp / row.nextLevelExp) * 100, 100)"
+              :percentage="Math.min((row.currentExp / 1000) * 100, 100)"
               :stroke-width="6"
-              :format="() => `${row.currentExp}/${row.nextLevelExp}`"
+              :format="() => `${row.currentExp}`"
             />
           </template>
         </el-table-column>
@@ -116,6 +114,16 @@
             style="width: 100%"
           />
         </el-form-item>
+        <el-form-item label="会员等级">
+          <el-select v-model="editForm.level" placeholder="请选择等级" style="width: 100%">
+            <el-option
+              v-for="lv in levelOptions"
+              :key="lv.level"
+              :value="lv.level"
+              :label="`Lv${lv.level} ${lv.name}`"
+            />
+          </el-select>
+        </el-form-item>
         <el-form-item label="免密支付">
           <el-select v-model="editForm.noPasswordPay" placeholder="请选择" style="width: 100%">
             <el-option :value="0" label="未开通" />
@@ -123,7 +131,7 @@
           </el-select>
         </el-form-item>
         <el-form-item label="头像">
-          <el-input v-model="editForm.avatar" placeholder="头像URL或留空" />
+          <ImageUpload v-model="editForm.avatar" />
         </el-form-item>
       </el-form>
       <template #footer>
@@ -158,10 +166,11 @@
 <script setup lang="ts">
 import { ref, reactive, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { getMembers, adjustPoints, adjustBalance, toggleBan, updateMember, type Member, type MemberQuery } from '@/api/member'
+import { getMembers, adjustPoints, adjustBalance, toggleBan, updateMember, getLevelConfigs, type Member, type MemberQuery, type LevelConfig } from '@/api/member'
 import { formatDate } from '@/utils/format'
 import { getAssetUrl } from '@/utils/assetUrl'
 import type { FormInstance } from 'element-plus'
+import ImageUpload from '@/components/ImageUpload.vue'
 
 const loading = ref(false)
 const tableData = ref<Member[]>([])
@@ -174,14 +183,16 @@ const adjustReason = ref('')
 const editVisible = ref(false)
 const editMember = ref<Member | null>(null)
 const editFormRef = ref<FormInstance>()
-const editForm = reactive<{ nickname: string; phone: string; gender: number; birthday: string; noPasswordPay: number; avatar: string }>({
+const editForm = reactive<{ nickname: string; phone: string; gender: number; birthday: string; noPasswordPay: number; avatar: string; level: number }>({
   nickname: '',
   phone: '',
   gender: 0,
   birthday: '',
   noPasswordPay: 0,
   avatar: '',
+  level: 1,
 })
+const levelOptions = ref<LevelConfig[]>([])
 
 const query = reactive<MemberQuery>({
   page: 1,
@@ -248,6 +259,7 @@ function openEdit(row: Member) {
   editForm.birthday = row.birthday ?? ''
   editForm.noPasswordPay = row.noPasswordPay ?? 0
   editForm.avatar = row.avatar ?? (row as any).avatarUrl ?? ''
+  editForm.level = row.level ?? 1
   editVisible.value = true
 }
 
@@ -260,11 +272,29 @@ async function submitEdit() {
     birthday: editForm.birthday || undefined,
     noPasswordPay: editForm.noPasswordPay,
     avatar: editForm.avatar || undefined,
+    level: editForm.level,
   })
   ElMessage.success('保存成功')
   editVisible.value = false
   loadData()
 }
 
-onMounted(loadData)
+async function loadLevelOptions() {
+  if (levelOptions.value.length > 0) return
+  try {
+    const list = await getLevelConfigs()
+    levelOptions.value = Array.isArray(list) ? list : []
+  } catch {
+    levelOptions.value = [
+      { id: '1', level: 1, name: '青铜', requiredExp: 0, cardBgImage: '', privileges: [] },
+      { id: '2', level: 2, name: '黄金', requiredExp: 100, cardBgImage: '', privileges: [] },
+      { id: '3', level: 3, name: '黑金', requiredExp: 500, cardBgImage: '', privileges: [] },
+    ]
+  }
+}
+
+onMounted(() => {
+  loadLevelOptions()
+  loadData()
+})
 </script>

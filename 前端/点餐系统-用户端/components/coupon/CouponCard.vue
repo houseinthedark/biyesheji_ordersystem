@@ -23,10 +23,17 @@
 
       <view class="coupon-card__content">
         <view class="coupon-card__title">{{ coupon.title }}</view>
+        <view v-if="(channels || []).length" class="coupon-card__channels">
+          <text
+            v-for="(ch, idx) in (channels || [])"
+            :key="idx"
+            class="coupon-card__channel-tag"
+          >{{ ch.label != null ? ch.label : (ch.name || '') }}</text>
+        </view>
         <view class="coupon-card__desc">
           {{ rangeText }}
         </view>
-        <view class="coupon-card__time">
+        <view class="coupon-card__time" v-if="coupon.endTime">
           有效期至 {{ coupon.endTime }}
         </view>
 
@@ -44,7 +51,7 @@
 
       <view class="coupon-card__action">
         <u-button
-          :type="buttonType"
+          :type="buttonType || 'default'"
           :plain="isPlain"
           size="mini"
           :disabled="isDisabled"
@@ -88,6 +95,10 @@ export default {
       type: Object,
       required: true
     },
+    channels: {
+      type: Array,
+      default: () => []
+    },
     loading: {
       type: Boolean,
       default: false
@@ -112,22 +123,19 @@ export default {
       return `coupon-card--${this.coupon.status}`
     },
     buttonText() {
-      switch (this.coupon.status) {
-        case 'can_claim':
-          return '立即领取'
-        case 'claimed':
-          return '去使用'
-        case 'fully_claimed':
-          return '已抢完'
-        case 'expired':
-          return '已过期'
-        default:
-          return '立即领取'
+      if (this.coupon.status === 'claimed') return '去使用'
+      if (this.coupon.status === 'fully_claimed') return '已抢完'
+      if (this.coupon.status === 'expired') return '已过期'
+      if (this.coupon.status === 'can_claim' && this.coupon.primaryChannel) {
+        if (this.coupon.primaryChannel.action === 'exchange') return '积分兑换'
+        if (this.coupon.primaryChannel.action === 'activity') return '去参与'
       }
+      return '立即领取'
     },
     buttonType() {
-      if (this.coupon.status === 'claimed') return 'primary'
-      if (this.coupon.status === 'can_claim') return 'error'
+      const status = this.coupon && this.coupon.status
+      if (status === 'claimed') return 'primary'
+      if (status === 'can_claim') return 'error'
       return 'default'
     },
     isPlain() {
@@ -156,23 +164,26 @@ export default {
 </script>
 
 <style scoped lang="scss">
+/* 券卡片模板：仅负责单卡展示，间距固定，由父级列表 v-for 调用即可 */
 .coupon-card {
-  margin: 0 30rpx 20rpx;
+  margin-bottom: 24rpx;
   border-radius: 24rpx;
   overflow: hidden;
   background-color: #ffffff;
-  box-shadow: 0 10rpx 30rpx rgba(0, 0, 0, 0.04);
+  box-shadow: 0 8rpx 24rpx rgba(0, 0, 0, 0.06);
 
   &__main {
     flex-direction: row;
     display: flex;
     align-items: stretch;
-    padding: 26rpx 22rpx;
+    min-height: 160rpx;
+    padding: 28rpx 24rpx;
   }
 
   &__left {
     width: 180rpx;
-    padding-right: 16rpx;
+    flex-shrink: 0;
+    padding-right: 20rpx;
     display: flex;
     flex-direction: column;
     justify-content: center;
@@ -205,13 +216,14 @@ export default {
   &__limit {
     font-size: 22rpx;
     color: #ffebee;
-    margin-top: 8rpx;
+    margin-top: 10rpx;
   }
 
   &__divider {
     width: 2rpx;
+    flex-shrink: 0;
     position: relative;
-    margin-right: 16rpx;
+    margin-right: 20rpx;
   }
 
   &__divider-line {
@@ -240,6 +252,7 @@ export default {
 
   &__content {
     flex: 1;
+    min-width: 0;
     display: flex;
     flex-direction: column;
     justify-content: center;
@@ -249,13 +262,28 @@ export default {
     font-size: 28rpx;
     font-weight: 600;
     color: #333333;
-    margin-bottom: 6rpx;
+    margin-bottom: 8rpx;
   }
 
   &__desc {
     font-size: 24rpx;
     color: #999999;
-    margin-bottom: 4rpx;
+    margin-bottom: 6rpx;
+  }
+
+  &__channels {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8rpx;
+    margin-top: 8rpx;
+  }
+
+  &__channel-tag {
+    font-size: 20rpx;
+    color: rgba(255, 255, 255, 0.95);
+    background: rgba(255, 255, 255, 0.2);
+    padding: 6rpx 12rpx;
+    border-radius: 8rpx;
   }
 
   &__time {
@@ -277,6 +305,7 @@ export default {
 
   &__action {
     width: 170rpx;
+    flex-shrink: 0;
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -284,8 +313,8 @@ export default {
   }
 
   &__tag {
-    margin-top: 10rpx;
-    padding: 4rpx 10rpx;
+    margin-top: 12rpx;
+    padding: 6rpx 12rpx;
     border-radius: 999rpx;
     background-color: rgba(255, 255, 255, 0.2);
   }
@@ -296,7 +325,7 @@ export default {
   }
 
   &__footer {
-    padding: 10rpx 24rpx 18rpx;
+    padding: 12rpx 24rpx 20rpx;
     background-color: #ffffff;
     border-top-width: 1rpx;
     border-top-style: solid;
@@ -317,13 +346,21 @@ export default {
   &__detail {
     font-size: 22rpx;
     color: #999999;
-    margin-top: 8rpx;
+    margin-top: 10rpx;
     line-height: 1.6;
   }
 }
 
 .coupon-card--can_claim {
   background: linear-gradient(135deg, #ff7043, #ff5252);
+
+  .coupon-card__desc {
+    color: rgba(255, 255, 255, 0.95);
+  }
+
+  .coupon-card__time {
+    color: rgba(255, 255, 255, 0.85);
+  }
 }
 
 .coupon-card--claimed {

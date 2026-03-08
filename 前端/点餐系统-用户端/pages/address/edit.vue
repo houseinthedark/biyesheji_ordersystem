@@ -41,22 +41,17 @@
 				/>
 			</view>
 			
-				<view class="form-item" @click="showRegionPicker = true">
-				<view class="form-label">所在地区</view>
-				<view class="form-value">
-					<text class="value-text" :class="{ 'placeholder': !regionDisplayText }">
-						{{ regionDisplayText || '请选择所在地区' }}
-					</text>
-					<u-icon name="arrow-right" size="24" color="#999"></u-icon>
+			<picker mode="region" :value="regionValue" @change="onRegionChange">
+				<view class="form-item">
+					<view class="form-label">所在地区</view>
+					<view class="form-value">
+						<text class="value-text" :class="{ 'placeholder': !regionDisplayText }">
+							{{ regionDisplayText || '请选择所在地区' }}
+						</text>
+						<u-icon name="arrow-right" size="24" color="#999"></u-icon>
+					</view>
 				</view>
-			</view>
-			<u-picker
-				v-model="showRegionPicker"
-				mode="region"
-				:params="regionParams"
-				:default-region="regionDefault"
-				@confirm="onRegionConfirm"
-			></u-picker>
+			</picker>
 			
 			<view class="form-item">
 				<view class="form-label">详细地址</view>
@@ -103,8 +98,6 @@
 		data() {
 			return {
 				addressId: null,
-				showRegionPicker: false,
-				regionParams: { province: true, city: true, area: true },
 				formData: {
 					name: '',
 					phone: '',
@@ -134,6 +127,9 @@
 				const d = this.formData.district || '';
 				if (!p && !c && !d) return [];
 				return [p, c, d];
+			},
+			regionValue() {
+				return this.regionDefault;
 			}
 		},
 		onLoad(options) {
@@ -184,10 +180,11 @@
 					});
 				}
 			},
-			onRegionConfirm(res) {
-				const province = (res.province && res.province.label) ? res.province.label : (res.province || '');
-				const city = (res.city && res.city.label) ? res.city.label : (res.city || '');
-				const area = (res.area && res.area.label) ? res.area.label : (res.area || '');
+			onRegionChange(e) {
+				const value = (e && e.detail && e.detail.value) || [];
+				const province = value[0] || '';
+				const city = value[1] || '';
+				const area = value[2] || '';
 				this.formData.province = province;
 				this.formData.city = city;
 				this.formData.district = area;

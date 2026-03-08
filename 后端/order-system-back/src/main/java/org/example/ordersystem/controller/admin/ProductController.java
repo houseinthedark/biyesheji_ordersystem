@@ -10,6 +10,8 @@ import org.example.ordersystem.common.PageResult;
 import org.example.ordersystem.common.Result;
 import org.example.ordersystem.common.annotation.RequireAdmin;
 import org.example.ordersystem.common.util.ImageDataUriResolver;
+import org.example.ordersystem.common.util.ImageStorageService;
+import org.example.ordersystem.common.util.MenuImagePathResolver;
 import org.example.ordersystem.entity.Product;
 import org.example.ordersystem.mapper.ProductMapper;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -28,6 +30,10 @@ public class ProductController {
     private ProductMapper productMapper;
     @Autowired
     private ImageDataUriResolver imageDataUriResolver;
+    @Autowired
+    private MenuImagePathResolver menuImagePathResolver;
+    @Autowired
+    private ImageStorageService imageStorageService;
 
     @GetMapping
     public Result<PageResult<Product>> getProducts(PageQuery pageQuery,
@@ -42,7 +48,10 @@ public class ProductController {
         w.orderByAsc(Product::getSort).orderByDesc(Product::getCreatedAt);
         Page<Product> result = productMapper.selectPage(page, w);
         for (Product p : result.getRecords()) {
-            p.setImage(imageDataUriResolver.normalize(p.getImage()));
+            p.setImage(imageDataUriResolver.normalize(
+                    menuImagePathResolver.resolveProductImage(p.getName(), p.getImage()),
+                    menuImagePathResolver.defaultProductImage()
+            ));
         }
         PageResult<Product> pr = new PageResult<>(result.getRecords(), result.getTotal(), pageQuery.getPage(), pageQuery.getPageSize());
         return Result.success(pr);
@@ -52,7 +61,10 @@ public class ProductController {
     public Result<Product> getProduct(@PathVariable Long id) {
         Product p = productMapper.selectById(id);
         if (p == null) return Result.error("商品不存在");
-        p.setImage(imageDataUriResolver.normalize(p.getImage()));
+        p.setImage(imageDataUriResolver.normalize(
+                menuImagePathResolver.resolveProductImage(p.getName(), p.getImage()),
+                menuImagePathResolver.defaultProductImage()
+        ));
         return Result.success(p);
     }
 
@@ -109,7 +121,9 @@ public class ProductController {
         if (body == null) return;
         if (body.containsKey("categoryId")) product.setCategoryId(toLong(body.get("categoryId")));
         if (body.containsKey("name")) product.setName(toStringValue(body.get("name")));
-        if (body.containsKey("image")) product.setImage(toStringValue(body.get("image")));
+        if (body.containsKey("image")) {
+            product.setImage(imageStorageService.saveBase64ImageIfNeeded(toStringValue(body.get("image")), "product"));
+        }
         if (body.containsKey("images")) product.setImages(toJsonString(body.get("images")));
         if (body.containsKey("description")) product.setDescription(toStringValue(body.get("description")));
         if (body.containsKey("originalPrice")) product.setOriginalPrice(toBigDecimal(body.get("originalPrice")));

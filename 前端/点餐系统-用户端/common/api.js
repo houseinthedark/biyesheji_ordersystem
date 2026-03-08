@@ -94,8 +94,33 @@ export function getWheelConfig() {
 export function getPointsProducts() {
 	return request({ url: '/api/user/points-products', method: 'GET', auth: false });
 }
+export function exchangePointsProduct(productId) {
+	return request({ url: '/api/user/points-products/' + productId + '/exchange', method: 'POST' });
+}
+export function getMyExchangeRecords() {
+	return request({ url: '/api/user/points-products/exchange-records', method: 'GET' });
+}
 export function getCampaigns() {
-	return request({ url: '/api/user/campaigns', method: 'GET', auth: false });
+	return request({ url: '/api/user/campaigns', method: 'GET' });
+}
+export function getCampaignDetail(id) {
+	return request({ url: '/api/user/campaigns/' + id, method: 'GET' });
+}
+export function participateCampaign(id) {
+	return request({ url: '/api/user/campaigns/' + id + '/participate', method: 'POST' });
+}
+export function matchOrderCampaigns(productIds, totalAmount) {
+	return request({
+		url: '/api/user/campaigns/match-order',
+		method: 'GET',
+		data: { productIds: productIds.join(','), totalAmount }
+	});
+}
+export function getMemberTasks() {
+	return request({ url: '/api/user/tasks', method: 'GET', auth: false });
+}
+export function getMemberPrivileges() {
+	return request({ url: '/api/user/privileges', method: 'GET', auth: false });
 }
 
 // ========== 商品/分类 ==========
@@ -133,6 +158,12 @@ export function getOrderDetail(id) {
 export function createOrder(data) {
 	return request({ url: '/api/user/orders', method: 'POST', data });
 }
+export function payOrder(id, payMethod) {
+	return request({ url: '/api/user/orders/' + id + '/pay', method: 'PUT', data: { payMethod } });
+}
+export function cancelOrder(id, reason) {
+	return request({ url: '/api/user/orders/' + id + '/cancel', method: 'PUT', data: { reason } });
+}
 
 // ========== 钱包 ==========
 export function getWalletBalance() {
@@ -141,19 +172,39 @@ export function getWalletBalance() {
 export function getWalletLogs(params) {
 	return request({ url: '/api/user/wallet/logs', method: 'GET', data: params || {} });
 }
-export function recharge(amount) {
-	return request({ url: '/api/user/wallet/recharge', method: 'POST', data: { amount } });
+export function recharge(amount, payMethod) {
+	return request({
+		url: '/api/user/wallet/recharge',
+		method: 'POST',
+		data: {
+			amount,
+			payMethod
+		}
+	});
+}
+
+// ========== 权益 ==========
+export function getMyPrivileges() {
+	return request({ url: '/api/user/my-privileges', method: 'GET' });
+}
+export function claimPrivilege(privilegeId) {
+	return request({ url: '/api/user/privileges/' + privilegeId + '/claim', method: 'POST' });
 }
 
 // ========== 优惠券 ==========
 export function getMyCoupons(status) {
 	return request({ url: '/api/user/coupons/my', method: 'GET', data: status ? { status } : {} });
 }
-export function getAvailableCoupons() {
-	return request({ url: '/api/user/coupons/available', method: 'GET' });
+/** 领券中心可领取的优惠券模板列表（与管理端优惠券管理数据一致） */
+export function getCouponTemplates() {
+	return request({ url: '/api/user/coupons/templates', method: 'GET' });
 }
+/** 领取优惠券（领券中心点击领取） */
 export function claimCoupon(couponId) {
 	return request({ url: '/api/user/coupons/' + couponId + '/claim', method: 'POST' });
+}
+export function getAvailableCoupons(orderAmount) {
+	return request({ url: '/api/user/coupons/available', method: 'GET', data: orderAmount ? { orderAmount } : {} });
 }
 
 // ========== 签到 ==========

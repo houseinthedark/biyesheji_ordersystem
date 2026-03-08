@@ -101,8 +101,8 @@ export function toggleBan(id: string, isBanned: boolean) {
   return request.put(`/members/${id}/ban`, { isBanned })
 }
 
-/** 更新会员资料（昵称、头像、性别、生日、手机号、免密支付） */
-export function updateMember(id: string | number, data: Partial<Pick<Member, 'nickname' | 'avatar' | 'gender' | 'birthday' | 'phone'> & { noPasswordPay?: number }>) {
+/** 更新会员资料（昵称、头像、性别、生日、手机号、免密支付、等级） */
+export function updateMember(id: string | number, data: Partial<Pick<Member, 'nickname' | 'avatar' | 'gender' | 'birthday' | 'phone' | 'level'> & { noPasswordPay?: number }>) {
   if (MOCK_MODE) {
     return mockRequest({ success: true })
   }
@@ -138,11 +138,14 @@ export interface Privilege {
   id: string
   name: string
   icon: string
-  type: 'discount' | 'service' | 'gift'
+  type: 'discount' | 'gift'
   description: string
   detailText: string
-  relatedCouponId?: string
+  relatedCouponId?: number | string
   relatedDiscount?: number
+  minLevel: number
+  claimPeriod: string
+  claimLimit: number
   isActive: boolean
 }
 

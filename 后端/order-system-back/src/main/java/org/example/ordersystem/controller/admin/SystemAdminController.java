@@ -7,6 +7,8 @@ import org.example.ordersystem.common.PageResult;
 import org.example.ordersystem.common.Result;
 import org.example.ordersystem.common.annotation.RequireAdmin;
 import org.example.ordersystem.common.util.ImageDataUriResolver;
+import org.example.ordersystem.common.util.ImageStorageService;
+import org.example.ordersystem.common.util.MenuImagePathResolver;
 import org.example.ordersystem.common.util.RequestValueUtil;
 import org.example.ordersystem.entity.Admin;
 import org.example.ordersystem.entity.Role;
@@ -31,6 +33,10 @@ public class SystemAdminController {
     private RoleMapper roleMapper;
     @Autowired
     private ImageDataUriResolver imageDataUriResolver;
+    @Autowired
+    private MenuImagePathResolver menuImagePathResolver;
+    @Autowired
+    private ImageStorageService imageStorageService;
 
     @GetMapping
     public Result<PageResult<Map<String, Object>>> getAdmins(PageQuery pageQuery,
@@ -62,7 +68,8 @@ public class SystemAdminController {
         admin.setUsername(username);
         admin.setPassword(password);
         admin.setNickname(RequestValueUtil.toStringValue(body.get("nickname")));
-        admin.setAvatar(RequestValueUtil.toStringValue(body.get("avatar")));
+        admin.setAvatar(imageStorageService.saveBase64ImageIfNeeded(
+                RequestValueUtil.toStringValue(body.get("avatar")), "admin-avatar"));
         admin.setPhone(RequestValueUtil.toStringValue(body.get("phone")));
         admin.setRoleId(RequestValueUtil.toLong(body.get("roleId")));
         Integer isActive = RequestValueUtil.toInteger(body.get("isActive"));
@@ -77,7 +84,10 @@ public class SystemAdminController {
         Admin admin = adminMapper.selectById(pk);
         if (admin == null) return Result.error("管理员不存在");
         if (body.containsKey("nickname")) admin.setNickname(RequestValueUtil.toStringValue(body.get("nickname")));
-        if (body.containsKey("avatar")) admin.setAvatar(RequestValueUtil.toStringValue(body.get("avatar")));
+        if (body.containsKey("avatar")) {
+            admin.setAvatar(imageStorageService.saveBase64ImageIfNeeded(
+                    RequestValueUtil.toStringValue(body.get("avatar")), "admin-avatar"));
+        }
         if (body.containsKey("phone")) admin.setPhone(RequestValueUtil.toStringValue(body.get("phone")));
         if (body.containsKey("roleId")) {
             admin.setRoleId(RequestValueUtil.toLong(body.get("roleId")));
@@ -115,7 +125,10 @@ public class SystemAdminController {
         map.put("id", a.getId() != null ? String.valueOf(a.getId()) : null);
         map.put("username", a.getUsername());
         map.put("nickname", a.getNickname());
-        map.put("avatar", imageDataUriResolver.normalize(a.getAvatar() != null ? a.getAvatar() : ""));
+        map.put("avatar", imageDataUriResolver.normalize(
+                menuImagePathResolver.resolveAdminAvatar(a.getAvatar()),
+                menuImagePathResolver.defaultAdminAvatar()
+        ));
         map.put("phone", a.getPhone());
         map.put("roleId", a.getRoleId() != null ? String.valueOf(a.getRoleId()) : null);
         map.put("roleName", roleName(a.getRoleId()));

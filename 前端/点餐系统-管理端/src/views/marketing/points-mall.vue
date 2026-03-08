@@ -22,6 +22,12 @@
                 </el-tag>
               </template>
             </el-table-column>
+            <el-table-column label="关联对象" width="180">
+              <template #default="{ row }">
+                <span v-if="row.type === 'coupon'">优惠券ID: {{ row.relatedCouponId || '-' }}</span>
+                <span v-else>商品ID: {{ row.relatedProductId || '-' }}</span>
+              </template>
+            </el-table-column>
             <el-table-column label="兑换价格" width="160">
               <template #default="{ row }">
                 <span style="color: #e6a23c; font-weight: 600">{{ row.pointsPrice }}积分</span>
@@ -116,6 +122,26 @@
             <el-radio value="physical">实物商品</el-radio>
           </el-radio-group>
         </el-form-item>
+        <el-form-item v-if="prodForm.type === 'coupon'" label="关联优惠券" prop="relatedCouponId">
+          <el-select v-model="prodForm.relatedCouponId" placeholder="请选择优惠券模板" clearable style="width: 100%">
+            <el-option
+              v-for="c in couponList"
+              :key="c.id"
+              :value="c.id"
+              :label="`[ID:${c.id}] ${c.name} (${couponTypeLabel(c.type)} ${c.value})`"
+            />
+          </el-select>
+        </el-form-item>
+        <el-form-item v-if="prodForm.type === 'physical'" label="关联商品" prop="relatedProductId">
+          <el-select v-model="prodForm.relatedProductId" placeholder="请选择要兑换的实物商品" clearable filterable style="width: 100%">
+            <el-option
+              v-for="p in physicalProductList"
+              :key="p.id"
+              :value="p.id"
+              :label="`[ID:${p.id}] ${p.name}`"
+            />
+          </el-select>
+        </el-form-item>
         <el-row :gutter="16">
           <el-col :span="12">
             <el-form-item label="积分价" prop="pointsPrice">
@@ -180,9 +206,12 @@ import {
   deletePointsProduct,
   getExchangeRecords,
   shipExchangeRecord,
+  getCoupons,
   type PointsProduct,
   type ExchangeRecord,
+  type Coupon,
 } from '@/api/marketing'
+import { getProducts, type Product } from '@/api/product'
 import { formatDate } from '@/utils/format'
 import ImageUpload from '@/components/ImageUpload.vue'
 import { getAssetUrl } from '@/utils/assetUrl'
@@ -210,10 +239,15 @@ const recStatusMap: Record<string, string> = {
 const prodQuery = reactive({ page: 1, pageSize: 10 })
 const recQuery = reactive({ page: 1, pageSize: 10 })
 
+const couponList = ref<Coupon[]>([])
+const physicalProductList = ref<Product[]>([])
+
 const prodForm = reactive({
   name: '',
   image: '',
   type: 'coupon' as 'coupon' | 'physical',
+  relatedCouponId: '' as string | number,
+  relatedProductId: '' as string | number,
   pointsPrice: 0,
   cashPrice: 0,
   originalPrice: 0,
@@ -221,6 +255,27 @@ const prodForm = reactive({
   limitPerUser: 1,
   isActive: true,
 })
+
+function couponTypeLabel(type: string) {
+  if (type === 'cash') return '满减券'
+  if (type === 'discount') return '折扣券'
+  if (type === 'free_delivery') return '免配送费券'
+  return type
+}
+
+async function loadCouponList() {
+  try {
+    const res = await getCoupons({ page: 1, pageSize: 200 })
+    couponList.value = (res.list || []).filter((c: Coupon) => c.isActive)
+  } catch { couponList.value = [] }
+}
+
+async function loadPhysicalProductList() {
+  try {
+    const res = await getProducts({ page: 1, pageSize: 200, isActive: true })
+    physicalProductList.value = res.list || []
+  } catch { physicalProductList.value = [] }
+}
 
 const prodRules: FormRules = {
   name: [{ required: true, message: '请输入名称', trigger: 'blur' }],
@@ -254,6 +309,8 @@ function openProductForm(row?: PointsProduct) {
   prodForm.name = row?.name || ''
   prodForm.image = row?.image || ''
   prodForm.type = row?.type || 'coupon'
+  prodForm.relatedCouponId = row?.relatedCouponId || ''
+  prodForm.relatedProductId = row?.relatedProductId || ''
   prodForm.pointsPrice = row?.pointsPrice || 0
   prodForm.cashPrice = row?.cashPrice || 0
   prodForm.originalPrice = row?.originalPrice || 0
@@ -261,18 +318,33 @@ function openProductForm(row?: PointsProduct) {
   prodForm.limitPerUser = row?.limitPerUser || 1
   prodForm.isActive = row?.isActive ?? true
   prodFormVisible.value = true
+  loadCouponList()
+  loadPhysicalProductList()
 }
 
 async function submitProduct() {
   const valid = await prodFormRef.value?.validate().catch(() => false)
   if (!valid) return
+  if (prodForm.type === 'coupon' && !prodForm.relatedCouponId) {
+    ElMessage.warning('虚拟券类型请先选择关联优惠券')
+    return
+  }
+  if (prodForm.type === 'physical' && !prodForm.relatedProductId) {
+    ElMessage.warning('实物商品类型请先选择关联商品')
+    return
+  }
+  const payload = {
+    ...prodForm,
+    relatedCouponId: prodForm.type === 'coupon' ? prodForm.relatedCouponId : null,
+    relatedProductId: prodForm.type === 'physical' ? prodForm.relatedProductId : null,
+  }
   prodSubmitting.value = true
   try {
     if (prodEditId.value) {
-      await updatePointsProduct(prodEditId.value, prodForm)
+      await updatePointsProduct(prodEditId.value, payload)
       ElMessage.success('更新成功')
     } else {
-      await createPointsProduct(prodForm)
+      await createPointsProduct(payload)
       ElMessage.success('创建成功')
     }
     prodFormVisible.value = false

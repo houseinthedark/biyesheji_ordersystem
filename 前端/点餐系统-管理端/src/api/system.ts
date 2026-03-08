@@ -144,6 +144,23 @@ export interface Permission {
   children?: Permission[]
 }
 
+function mapPermissionType(value: any): Permission['type'] {
+  if (value === 1 || value === '1' || value === 'menu') return 'menu'
+  if (value === 2 || value === '2' || value === 'button') return 'button'
+  return 'menu'
+}
+
+function normalizePermissionTree(list: any[]): Permission[] {
+  return (list || []).map((item: any) => ({
+    ...item,
+    id: item?.id != null ? String(item.id) : '',
+    code: item?.code || '',
+    type: mapPermissionType(item?.type),
+    parentId: item?.parentId != null ? String(item.parentId) : null,
+    children: Array.isArray(item?.children) ? normalizePermissionTree(item.children) : [],
+  }))
+}
+
 export function getPermissions() {
   if (MOCK_MODE) {
     return mockRequest<Permission[]>([
@@ -169,7 +186,7 @@ export function getPermissions() {
       },
     ])
   }
-  return request.get<any, Permission[]>('/system/permissions')
+  return request.get<any, Permission[]>('/system/permissions').then((list: any) => normalizePermissionTree(list || []))
 }
 
 export function createPermission(data: Partial<Permission>) {

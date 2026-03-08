@@ -1,22 +1,20 @@
 <template>
   <view class="coupon-tabs">
-    <u-sticky offset-top="0">
-      <view class="coupon-tabs__wrapper">
-        <scroll-view scroll-x class="coupon-tabs__scroll" show-scrollbar="false">
-          <view class="coupon-tabs__list">
-            <view
-              v-for="item in categories"
-              :key="item.id"
-              class="coupon-tabs__item"
-              :class="{ 'coupon-tabs__item--active': item.id === activeId }"
-              @click="onChange(item.id)"
-            >
-              <text class="coupon-tabs__item-text">{{ item.name }}</text>
-            </view>
+    <view class="coupon-tabs__wrapper">
+      <scroll-view scroll-x class="coupon-tabs__scroll" show-scrollbar="false">
+        <view class="coupon-tabs__list">
+          <view
+            v-for="item in categories"
+            :key="item.id"
+            class="coupon-tabs__item"
+            :class="{ 'coupon-tabs__item--active': item.id === activeId }"
+            @click="onChange(item.id)"
+          >
+            <text class="coupon-tabs__item-text">{{ item.name }}</text>
           </view>
-        </scroll-view>
-      </view>
-    </u-sticky>
+        </view>
+      </scroll-view>
+    </view>
   </view>
 </template>
 

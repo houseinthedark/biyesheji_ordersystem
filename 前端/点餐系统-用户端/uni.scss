@@ -16,6 +16,23 @@
 
 @import 'uview-ui/theme.scss';
 
+/* 项目统一主题：低调沉稳、真实、无金无AI感 */
+$theme-page-bg: #f5f2ef;           /* 浅色页背景 */
+$theme-card-bg: #ffffff;          /* 卡片背景 */
+$theme-primary: #4a4a4a;          /* 主色-炭灰（按钮/强调） */
+$theme-primary-light: #5c5c5c;
+$theme-primary-muted: #6b6b6b;
+$theme-text: #2c2c2c;             /* 主文字 */
+$theme-text-secondary: #6b6b6b;   /* 次要文字 */
+$theme-border: rgba(0, 0, 0, 0.08);
+$theme-radius: 12rpx;
+$theme-radius-sm: 8rpx;
+/* 深色区块（如「我的」头部） */
+$theme-dark-bg: #2c2c2c;
+$theme-dark-card: #3d3d3d;
+$theme-dark-text: #f0f0f0;
+$theme-dark-border: rgba(255, 255, 255, 0.08);
+
 /* 行为相关颜色 */
 $uni-color-primary: #007aff;
 $uni-color-success: #4cd964;

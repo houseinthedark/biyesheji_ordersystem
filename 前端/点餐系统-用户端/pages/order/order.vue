@@ -1,6 +1,6 @@
 <template>
 	<view v-if="authChecked && isLoggedIn">
-		<view class="content" v-for="(item, index) in orderList" :key="item.id || index">
+		<view class="content" v-for="(item, index) in orderList" :key="item._renderKey">
 			<view class="content__header">
 				<view class="flex">
 					<view class="content__vip">{{ orderTypeMap[item.type] || item.type }}</view>
@@ -15,25 +15,35 @@
 				<view class="content__status">{{ orderStatusMap[item.status] || item.status }}</view>
 			</view>
 
-			<view class="menulist" v-if="item.items && item.items.length">
-				<image class="item-menu-image" :src="assetUrl((item.items[0] && item.items[0].productImage) || '')"
+			<view class="menulist" v-if="item.itemCount > 0">
+				<image class="item-menu-image" :src="assetUrl(item.firstItemImage || '')"
 					mode="aspectFill"></image>
 				<view class="item-menu-name">
 					<view class="item-menu-name__name">
-						{{ ((item.items[0] && item.items[0].productName) || '—') }}
+						{{ item.firstItemName || '—' }}
 					</view>
 					<view class="item-menu-name__desc">
-						共 {{ item.items.length }} 件
+						共 {{ item.itemCount || 0 }} 件
 					</view>
 				</view>
 			</view>
 
 			<view class="total-price">合计：￥{{ (item.payAmount != null ? item.payAmount : item.totalAmount || 0) }}</view>
-			<view class="again-btn" @click="orderDetail(item)">
-				<u-tag text="查看详情" mode="plain" shape="circle" type="info" />
+			<view v-if="item.status === 'pending'" class="action-row">
+				<view class="again-btn" @click="goPay(item)">
+					<u-tag text="去支付" mode="plain" shape="circle" type="warning" />
+				</view>
+				<view class="again-btn" @click="cancelPendingOrder(item)">
+					<u-tag text="取消订单" mode="plain" shape="circle" type="info" />
+				</view>
 			</view>
-			<view class="again-btn" @click="oneMore">
-				<u-tag text="再来一单" mode="plain" shape="circle" type="info" />
+			<view v-else class="action-row">
+				<view class="again-btn" @click="orderDetail(item)">
+					<u-tag text="查看详情" mode="plain" shape="circle" type="info" />
+				</view>
+				<view class="again-btn" @click="oneMore">
+					<u-tag text="再来一单" mode="plain" shape="circle" type="info" />
+				</view>
 			</view>
 		</view>
 		<view v-if="orderList.length === 0 && !loading" class="empty-order">暂无订单</view>
@@ -41,7 +51,7 @@
 </template>
 
 <script>
-	import { getMyOrders } from '@/common/api.js';
+	import { getMyOrders, cancelOrder } from '@/common/api.js';
 	export default {
 		data() {
 			return {
@@ -73,6 +83,10 @@
 			if (this.isLoggedIn) this.loadOrders();
 		},
 		methods: {
+			/** 下拉刷新：重新拉取订单列表并渲染 */
+			loadData() {
+				return this.isLoggedIn ? this.loadOrders() : Promise.resolve();
+			},
 			checkLoginState() {
 				const isLoggedIn = uni.getStorageSync('isLoggedIn');
 				this.isLoggedIn = !!isLoggedIn;
@@ -88,7 +102,15 @@
 				try {
 					const res = await getMyOrders({ page: 1, pageSize: 50 });
 					const list = res && res.list ? res.list : [];
-					this.orderList = Array.isArray(list) ? list.filter((item) => !!item) : [];
+					this.orderList = Array.isArray(list)
+						? list
+							.filter((item) => !!item)
+							.map((item, index) => ({
+								...item,
+								itemCount: Number(item.itemCount || 0),
+								_renderKey: String((item && item.id) || (item && item.orderId) || index)
+							}))
+						: [];
 				} catch (e) {
 					this.orderList = [];
 				} finally {
@@ -104,6 +126,34 @@
 			},
 			oneMore() {
 				uni.switchTab({ url: '/pages/menu/menu' });
+			},
+			goPay(item) {
+				if (!item) return
+				const id = item.id || item.orderId
+				if (!id) return
+				const amount = Number(item.payAmount != null ? item.payAmount : item.totalAmount || 0) || 0
+				uni.navigateTo({
+					url: '/subPack/index/payMethod?orderId=' + id + '&amount=' + encodeURIComponent(amount.toFixed(2))
+				})
+			},
+			cancelPendingOrder(item) {
+				if (!item) return
+				const id = item.id || item.orderId
+				if (!id) return
+				uni.showModal({
+					title: '取消订单',
+					content: '确定要取消该待支付订单吗？',
+					success: async (res) => {
+						if (!res.confirm) return
+						try {
+							await cancelOrder(id, '用户主动取消')
+							uni.showToast({ title: '订单已取消', icon: 'none' })
+							this.loadOrders()
+						} catch (e) {
+							uni.showToast({ title: (e && e.message) || '取消失败', icon: 'none' })
+						}
+					}
+				})
 			}
 		}
 	}
@@ -200,9 +250,15 @@
 	}
 
 	.again-btn {
+		margin-top: 30rpx;
 		display: flex;
 		justify-content: flex-end;
-		margin-top: 30rpx;
+		margin-left: 12rpx;
+	}
+
+	.action-row {
+		display: flex;
+		justify-content: flex-end;
 	}
 
 	.empty-order {

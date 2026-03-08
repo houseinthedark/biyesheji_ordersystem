@@ -10,7 +10,21 @@ const BASE_URL = 'http://localhost:8081'
  * - 留空 '' 表示使用相对路径（与当前页同源）
  * - 部署 CDN/独立静态站时填写完整域名，如 'https://cdn.example.com'（末尾不要 /）
  */
-const ASSET_BASE_URL = ''
+const ASSET_BASE_URL = BASE_URL
+
+const LOCAL_ASSET_PREFIXES = [
+	'/static/tabbar/',
+	'/static/index/',
+	'/static/my/',
+	'/static/menu/bags.png',
+	'/static/menu/index-dining',
+	'/static/menu/index-leave',
+	'/static/menu/banner-1'
+]
+
+function isLocalAsset(path) {
+	return LOCAL_ASSET_PREFIXES.some(p => path.startsWith(p))
+}
 
 /**
  * 将相对路径转为绝对 URL（若已为 http 开头则原样返回）
@@ -29,6 +43,8 @@ function getAssetUrl(path) {
 	}
 	// 已经是网络地址
 	if (path.startsWith('http://') || path.startsWith('https://')) return path
+	// 系统级静态资源，本地加载
+	if (isLocalAsset(path)) return path
 	// 原始 base64（后端若只返回二进制的 base64 文本）
 	const base64Reg = /^[A-Za-z0-9+/=]+$/
 	if (path.length > 80 && base64Reg.test(path)) {

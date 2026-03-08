@@ -85,13 +85,18 @@
 			this.bannerList = [this.assetUrl('/static/index/banner.jpg')];
 		},
 		onLoad() {
-			this.loadBanners();
-			this.loadUserPoints();
+			this.loadData();
 		},
 		onShow() {
-			this.loadUserPoints();
+			// 每次显示都拉数据，避免重新编译/热更新后首屏不刷新（切 tab 或恢复前台时会刷新）
+			this.loadData();
 		},
 		methods: {
+			/** 下拉刷新：重新拉取轮播与用户积分并渲染 */
+			async loadData() {
+				await this.loadBanners();
+				await this.loadUserPoints();
+			},
 			async loadBanners() {
 				try {
 					const list = await getBanners();
@@ -103,17 +108,18 @@
 					// 保持默认图
 				}
 			},
-			loadUserPoints() {
+			async loadUserPoints() {
 				const userInfo = uni.getStorageSync('userInfo') || {};
 				this.userPoints = Number(userInfo.points != null ? userInfo.points : 0) || 0;
 				if (uni.getStorageSync('isLoggedIn')) {
-					getProfile().then(p => {
+					try {
+						const p = await getProfile();
 						if (p && (p.points != null)) {
 							this.userPoints = Number(p.points) || 0;
 							const latestUserInfo = uni.getStorageSync('userInfo') || {};
 							uni.setStorageSync('userInfo', { ...latestUserInfo, ...p, points: this.userPoints });
 						}
-					}).catch(() => {});
+					} catch (e) {}
 				}
 			},
 			// spotmeal

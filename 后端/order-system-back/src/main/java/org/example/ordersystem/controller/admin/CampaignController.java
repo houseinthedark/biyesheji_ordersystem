@@ -7,6 +7,8 @@ import org.example.ordersystem.common.PageResult;
 import org.example.ordersystem.common.Result;
 import org.example.ordersystem.common.annotation.RequireAdmin;
 import org.example.ordersystem.common.util.ImageDataUriResolver;
+import org.example.ordersystem.common.util.ImageStorageService;
+import org.example.ordersystem.common.util.MenuImagePathResolver;
 import org.example.ordersystem.common.util.RequestValueUtil;
 import org.example.ordersystem.entity.Campaign;
 import org.example.ordersystem.mapper.CampaignMapper;
@@ -26,6 +28,10 @@ public class CampaignController {
     private CampaignMapper campaignMapper;
     @Autowired
     private ImageDataUriResolver imageDataUriResolver;
+    @Autowired
+    private MenuImagePathResolver menuImagePathResolver;
+    @Autowired
+    private ImageStorageService imageStorageService;
 
     @GetMapping
     public Result<PageResult<Campaign>> getCampaigns(PageQuery pageQuery,
@@ -36,10 +42,34 @@ public class CampaignController {
         LambdaQueryWrapper<Campaign> w = new LambdaQueryWrapper<>();
         if (type != null && !type.isEmpty()) w.eq(Campaign::getType, type);
         if (keyword != null && !keyword.isEmpty()) w.and(q -> q.like(Campaign::getTitle, keyword).or().like(Campaign::getSubtitle, keyword));
+        if (status != null && !status.isEmpty()) {
+            LocalDateTime now = LocalDateTime.now();
+            switch (status) {
+                case "ongoing":
+                    w.eq(Campaign::getIsActive, 1)
+                            .le(Campaign::getStartTime, now)
+                            .ge(Campaign::getEndTime, now);
+                    break;
+                case "upcoming":
+                    w.gt(Campaign::getStartTime, now);
+                    break;
+                case "ended":
+                    w.lt(Campaign::getEndTime, now);
+                    break;
+                case "draft":
+                    w.eq(Campaign::getIsActive, 0);
+                    break;
+                default:
+                    break;
+            }
+        }
         w.orderByDesc(Campaign::getCreatedAt);
         Page<Campaign> result = campaignMapper.selectPage(page, w);
         for (Campaign c : result.getRecords()) {
-            c.setCoverImage(imageDataUriResolver.normalize(c.getCoverImage()));
+            c.setCoverImage(imageDataUriResolver.normalize(
+                    menuImagePathResolver.resolveCampaignCover(c.getCoverImage()),
+                    menuImagePathResolver.defaultCampaignCover()
+            ));
         }
         PageResult<Campaign> pr = new PageResult<>(result.getRecords(), result.getTotal(), pageQuery.getPage(), pageQuery.getPageSize());
         return Result.success(pr);
@@ -49,7 +79,10 @@ public class CampaignController {
     public Result<Campaign> getCampaign(@PathVariable Long id) {
         Campaign c = campaignMapper.selectById(id);
         if (c == null) return Result.error("活动不存在");
-        c.setCoverImage(imageDataUriResolver.normalize(c.getCoverImage()));
+        c.setCoverImage(imageDataUriResolver.normalize(
+                menuImagePathResolver.resolveCampaignCover(c.getCoverImage()),
+                menuImagePathResolver.defaultCampaignCover()
+        ));
         return Result.success(c);
     }
 
@@ -91,7 +124,9 @@ public class CampaignController {
         if (body == null) return;
         if (body.containsKey("title")) campaign.setTitle(RequestValueUtil.toStringValue(body.get("title")));
         if (body.containsKey("subtitle")) campaign.setSubtitle(RequestValueUtil.toStringValue(body.get("subtitle")));
-        if (body.containsKey("coverImage")) campaign.setCoverImage(RequestValueUtil.toStringValue(body.get("coverImage")));
+        if (body.containsKey("coverImage")) {
+            campaign.setCoverImage(imageStorageService.saveBase64ImageIfNeeded(RequestValueUtil.toStringValue(body.get("coverImage")), "campaign"));
+        }
         if (body.containsKey("type")) campaign.setType(RequestValueUtil.toStringValue(body.get("type")));
         if (body.containsKey("startTime")) campaign.setStartTime(toDateTime(body.get("startTime")));
         if (body.containsKey("endTime")) campaign.setEndTime(toDateTime(body.get("endTime")));
@@ -99,6 +134,11 @@ public class CampaignController {
         if (body.containsKey("reward")) campaign.setReward(RequestValueUtil.toJsonString(body.get("reward")));
         if (body.containsKey("targetScope")) campaign.setTargetScope(RequestValueUtil.toStringValue(body.get("targetScope")));
         if (body.containsKey("targetIds")) campaign.setTargetIds(RequestValueUtil.toJsonString(body.get("targetIds")));
+        if (body.containsKey("perUserLimit")) campaign.setPerUserLimit(RequestValueUtil.toInteger(body.get("perUserLimit")));
+        if (body.containsKey("maxParticipants")) campaign.setMaxParticipants(RequestValueUtil.toInteger(body.get("maxParticipants")));
+        if (body.containsKey("minSpend")) campaign.setMinSpend(RequestValueUtil.toBigDecimal(body.get("minSpend")));
+        if (body.containsKey("fulfillMode")) campaign.setFulfillMode(RequestValueUtil.toStringValue(body.get("fulfillMode")));
+        if (body.containsKey("ruleDescription")) campaign.setRuleDescription(RequestValueUtil.toStringValue(body.get("ruleDescription")));
         if (body.containsKey("tag")) campaign.setTag(RequestValueUtil.toStringValue(body.get("tag")));
         if (body.containsKey("sort")) campaign.setSort(RequestValueUtil.toInteger(body.get("sort")));
         if (body.containsKey("isActive")) campaign.setIsActive(RequestValueUtil.toInteger(body.get("isActive")));

@@ -59,62 +59,41 @@ public class OrderServiceImpl extends ServiceImpl<OrderMapper, Order> implements
             throw new BusinessException("用户不存在");
         }
 
-        // 5. 计算奖励（经验值和积分）
-        // 经验值 = 订单金额（1元=1经验）
+        // 5. 计算经验值增长（1元=1经验）
         int expGain = order.getPayAmount().intValue();
-
-        // 查询当前会员等级配置（若不存在则仅完成订单，不做等级与积分计算，避免前台操作报错）
-        MemberLevelConfig currentLevelConfig = memberLevelConfigMapper.selectByLevel(user.getLevel());
-        if (currentLevelConfig == null) {
-            // 已在前面将订单状态改为 completed，这里直接返回即可
-            return;
-        }
-
-        // 积分 = 订单金额 * 积分比例
-        BigDecimal pointsGainDecimal = order.getPayAmount()
-                .multiply(currentLevelConfig.getPointsRate())
-                .setScale(0, RoundingMode.DOWN); // 向下取整
-        int pointsGain = pointsGainDecimal.intValue();
-
-        // 6. 计算新的经验值
-        int newExp = user.getCurrentExp() + expGain;
+        int oldExp = user.getCurrentExp() != null ? user.getCurrentExp() : 0;
+        int newExp = oldExp + expGain;
         BigDecimal newTotalSpent = user.getTotalSpent().add(order.getPayAmount());
 
-        // 7. 检查并升级会员等级
-        MemberLevelConfig nextLevelConfig = memberLevelConfigMapper.selectNextLevel(user.getLevel());
-        Integer newLevel = user.getLevel();
-        Integer newNextLevelExp = user.getNextLevelExp();
-        
-        if (nextLevelConfig != null && newExp >= nextLevelConfig.getRequiredExp()) {
-            // 升级到下一级
-            newLevel = nextLevelConfig.getLevel();
-            // 查询再下一级的配置
-            MemberLevelConfig nextNextLevel = memberLevelConfigMapper.selectNextLevel(newLevel);
-            if (nextNextLevel != null) {
-                newNextLevelExp = nextNextLevel.getRequiredExp();
-            } else {
-                // 已经是最高级
-                newNextLevelExp = newExp;
-            }
+        // 6. 根据固定阈值计算等级：>=1→Lv1, >=500→Lv2, >=1000→Lv3
+        int newLevel = newExp >= 1000 ? 3 : newExp >= 500 ? 2 : newExp >= 1 ? 1 : 0;
+
+        // 7. 计算积分（查询当前等级配置获取积分比例）
+        MemberLevelConfig currentLevelConfig = memberLevelConfigMapper.selectByLevel(newLevel > 0 ? newLevel : 1);
+        int pointsGain = 0;
+        if (currentLevelConfig != null && currentLevelConfig.getPointsRate() != null) {
+            pointsGain = order.getPayAmount()
+                    .multiply(currentLevelConfig.getPointsRate())
+                    .setScale(0, RoundingMode.DOWN).intValue();
         }
 
-        // 8. 仅更新用户经验值、等级、累计消费（不更新积分，积分由 addPoints 单独更新）
+        // 8. 更新用户经验值、等级、累计消费
         LambdaUpdateWrapper<User> updateWrapper = new LambdaUpdateWrapper<User>()
                 .eq(User::getId, user.getId())
                 .set(User::getCurrentExp, newExp)
                 .set(User::getLevel, newLevel)
-                .set(User::getNextLevelExp, newNextLevelExp)
+                .set(User::getNextLevelExp, 1000)
                 .set(User::getTotalSpent, newTotalSpent);
         userMapper.update(null, updateWrapper);
 
-        // 9. 记录积分并增加用户积分（带日志）
+        // 9. 记录积分并增加用户积分
         if (pointsGain > 0) {
             userService.addPoints(
                     user.getId(),
                     pointsGain,
                     "订单完成奖励",
-                    1, // 系统操作
-                    null, // 系统操作无操作人ID
+                    1,
+                    null,
                     "order",
                     orderId
             );

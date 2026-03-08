@@ -24,6 +24,13 @@ public class MemberPrivilege {
     private Long relatedCouponId;
     @TableField("related_discount")
     private BigDecimal relatedDiscount;
+    @TableField("min_level")
+    private Integer minLevel;
+    @TableField("claim_period")
+    private String claimPeriod;
+    @TableField("claim_limit")
+    private Integer claimLimit;
+
     @TableField("is_active")
     private Integer isActive;
 

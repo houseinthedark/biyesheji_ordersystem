@@ -6,15 +6,19 @@ import org.example.ordersystem.common.PageQuery;
 import org.example.ordersystem.common.PageResult;
 import org.example.ordersystem.common.Result;
 import org.example.ordersystem.common.annotation.RequireUser;
+import org.example.ordersystem.common.util.ImageDataUriResolver;
+import org.example.ordersystem.common.util.MenuImagePathResolver;
 import org.example.ordersystem.common.util.RequestValueUtil;
 import org.example.ordersystem.entity.*;
 import org.example.ordersystem.mapper.*;
+import org.example.ordersystem.service.CampaignService;
 import org.example.ordersystem.service.UserService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -36,6 +40,18 @@ public class UserOrderController {
     private UserAddressMapper userAddressMapper;
     @Autowired
     private UserService userService;
+    @Autowired
+    private ImageDataUriResolver imageDataUriResolver;
+    @Autowired
+    private MenuImagePathResolver menuImagePathResolver;
+    @Autowired
+    private ReviewMapper reviewMapper;
+    @Autowired
+    private UserCouponMapper userCouponMapper;
+    @Autowired
+    private CouponMapper couponMapper;
+    @Autowired
+    private CampaignService campaignService;
 
     @GetMapping
     public Result<PageResult<Map<String, Object>>> myOrders(PageQuery pageQuery,
@@ -54,7 +70,6 @@ public class UserOrderController {
             return Result.success(new PageResult<>(list, result.getTotal(), pageQuery.getPage(), pageQuery.getPageSize()));
         }
 
-        // 批量查询订单商品，避免 N+1
         List<Long> orderIds = new ArrayList<>();
         for (Order o : orders) {
             if (o != null && o.getId() != null) orderIds.add(o.getId());
@@ -85,7 +100,19 @@ public class UserOrderController {
             vo.put("createdAt", o.getCreatedAt());
             vo.put("paidAt", o.getPaidAt());
             vo.put("completedAt", o.getCompletedAt());
-            vo.put("items", itemsMap.getOrDefault(o.getId(), new ArrayList<>()));
+            List<OrderItem> orderItems = itemsMap.getOrDefault(o.getId(), new ArrayList<>());
+            vo.put("itemCount", orderItems.size());
+            if (!orderItems.isEmpty()) {
+                OrderItem first = orderItems.get(0);
+                vo.put("firstItemName", first.getProductName());
+                vo.put("firstItemImage", imageDataUriResolver.normalize(
+                        menuImagePathResolver.resolveProductImage(first.getProductName(), first.getProductImage()),
+                        menuImagePathResolver.defaultProductImage()
+                ));
+            } else {
+                vo.put("firstItemName", null);
+                vo.put("firstItemImage", null);
+            }
             list.add(vo);
         }
 
@@ -97,10 +124,64 @@ public class UserOrderController {
         Order order = orderMapper.selectById(id);
         if (order == null || !order.getUserId().equals(userId)) return Result.error("订单不存在");
         List<OrderItem> items = orderItemMapper.selectList(new LambdaQueryWrapper<OrderItem>().eq(OrderItem::getOrderId, id));
+        for (OrderItem it : items) {
+            it.setProductImage(imageDataUriResolver.normalize(
+                    menuImagePathResolver.resolveProductImage(it.getProductName(), it.getProductImage()),
+                    menuImagePathResolver.defaultProductImage()
+            ));
+        }
+        boolean hasReviewed = reviewMapper.selectCount(
+                new LambdaQueryWrapper<Review>()
+                        .eq(Review::getOrderId, id)
+                        .eq(Review::getUserId, userId)) > 0;
         Map<String, Object> map = new HashMap<>();
         map.put("order", order);
         map.put("items", items);
+        map.put("hasReviewed", hasReviewed);
         return Result.success(map);
+    }
+
+    @PutMapping("/{id}/cancel")
+    @Transactional(rollbackFor = Exception.class)
+    public Result<Void> cancelOrder(@RequestAttribute Long userId, @PathVariable Long id, @RequestBody(required = false) Map<String, Object> body) {
+        Order order = orderMapper.selectById(id);
+        if (order == null || !order.getUserId().equals(userId)) return Result.error("订单不存在");
+        if (!"pending".equals(order.getStatus())) return Result.error("仅待支付订单可取消");
+        order.setStatus("cancelled");
+        order.setCancelReason(RequestValueUtil.toStringValue(body != null ? body.get("reason") : "用户取消"));
+        orderMapper.updateById(order);
+        return Result.success();
+    }
+
+    @PutMapping("/{id}/pay")
+    @Transactional(rollbackFor = Exception.class)
+    public Result<Order> payOrder(@RequestAttribute Long userId, @PathVariable Long id, @RequestBody Map<String, Object> body) {
+        Order order = orderMapper.selectById(id);
+        if (order == null || !order.getUserId().equals(userId)) return Result.error("订单不存在");
+        if (!"pending".equals(order.getStatus())) return Result.error("订单状态不可支付");
+
+        String payMethod = RequestValueUtil.toStringValue(body != null ? body.get("payMethod") : null);
+        if (payMethod == null || payMethod.isEmpty()) payMethod = "wallet";
+
+        if ("wallet".equals(payMethod)) {
+            User user = userService.getById(userId);
+            if (user == null) return Result.error("用户不存在");
+            if (user.getBalance().compareTo(order.getPayAmount()) < 0) return Result.error("余额不足");
+            userService.subtractBalance(userId, order.getPayAmount(), "订单支付", 1, userId, "order", order.getId());
+            order.setPayMethod("wallet");
+            order.setPayTransactionId("WALLET" + System.currentTimeMillis() + (int) (Math.random() * 1000));
+        } else if ("wechat".equals(payMethod) || "alipay".equals(payMethod) || "unionpay".equals(payMethod)) {
+            order.setPayMethod(payMethod);
+            String txPrefix = "wechat".equals(payMethod) ? "WX" : ("alipay".equals(payMethod) ? "ALI" : "UNION");
+            order.setPayTransactionId(txPrefix + System.currentTimeMillis() + (int) (Math.random() * 1000));
+        } else {
+            return Result.error("不支持的支付方式");
+        }
+
+        order.setStatus("paid");
+        order.setPaidAt(LocalDateTime.now());
+        orderMapper.updateById(order);
+        return Result.success(order);
     }
 
     @PostMapping
@@ -127,11 +208,45 @@ public class UserOrderController {
             OrderItem oi = new OrderItem();
             oi.setProductId(productId);
             oi.setProductName(p.getName());
-            oi.setProductImage(p.getImage());
+            oi.setProductImage(imageDataUriResolver.normalize(
+                    menuImagePathResolver.resolveProductImage(p.getName(), p.getImage()),
+                    menuImagePathResolver.defaultProductImage()
+            ));
             oi.setQuantity(qty);
             oi.setPrice(price);
             orderItems.add(oi);
         }
+
+        BigDecimal discountAmount = BigDecimal.ZERO;
+        Long userCouponId = RequestValueUtil.toLong(body.get("userCouponId"));
+        Long couponTemplateId = null;
+        if (userCouponId != null) {
+            UserCoupon userCoupon = userCouponMapper.selectById(userCouponId);
+            if (userCoupon == null || !userCoupon.getUserId().equals(userId)) {
+                return Result.error("优惠券不存在");
+            }
+            if (!"unused".equals(userCoupon.getStatus())) {
+                return Result.error("优惠券已使用或已过期");
+            }
+            LocalDateTime now = LocalDateTime.now();
+            if (userCoupon.getValidEnd() != null && userCoupon.getValidEnd().isBefore(now)) {
+                return Result.error("优惠券已过期");
+            }
+            if (userCoupon.getValidStart() != null && userCoupon.getValidStart().isAfter(now)) {
+                return Result.error("优惠券尚未生效");
+            }
+            Coupon coupon = couponMapper.selectById(userCoupon.getCouponId());
+            if (coupon != null) {
+                couponTemplateId = coupon.getId();
+                if (coupon.getMinSpend() != null && totalAmount.compareTo(coupon.getMinSpend()) < 0) {
+                    return Result.error("订单金额未达到优惠券最低消费要求");
+                }
+                discountAmount = calcCouponDiscount(coupon, totalAmount);
+            }
+        }
+        BigDecimal payAmount = totalAmount.subtract(discountAmount);
+        if (payAmount.compareTo(BigDecimal.ZERO) < 0) payAmount = BigDecimal.ZERO;
+
         String orderNo = "ORD" + System.currentTimeMillis() + (int) (Math.random() * 1000);
         Order order = new Order();
         order.setOrderNo(orderNo);
@@ -139,8 +254,10 @@ public class UserOrderController {
         order.setType(type);
         order.setStatus("pending");
         order.setTotalAmount(totalAmount);
-        order.setDiscountAmount(BigDecimal.ZERO);
-        order.setPayAmount(totalAmount);
+        order.setDiscountAmount(discountAmount);
+        order.setPayAmount(payAmount);
+        order.setUserCouponId(userCouponId);
+        order.setCouponId(couponTemplateId);
         order.setRemark(RequestValueUtil.toStringValue(body.get("remark")));
         if ("delivery".equals(type) && body.get("addressId") != null) {
             Long addressId = RequestValueUtil.toLong(body.get("addressId"));
@@ -162,15 +279,83 @@ public class UserOrderController {
             orderItemMapper.insert(oi);
         }
         String payMethod = RequestValueUtil.toStringValue(body.get("payMethod"));
+        if (payMethod == null || payMethod.isEmpty()) {
+            payMethod = "wallet";
+        }
+        Long campaignId = RequestValueUtil.toLong(body.get("campaignId"));
+        List<Long> productIdList = new ArrayList<>();
+        for (OrderItem oi : orderItems) {
+            productIdList.add(oi.getProductId());
+        }
         if ("wallet".equals(payMethod)) {
             User user = userService.getById(userId);
             if (user.getBalance().compareTo(order.getPayAmount()) < 0) return Result.error("余额不足");
             userService.subtractBalance(userId, order.getPayAmount(), "订单支付", 1, userId, "order", order.getId());
             order.setPayMethod("wallet");
+            order.setPayTransactionId("WALLET" + System.currentTimeMillis() + (int) (Math.random() * 1000));
             order.setStatus("paid");
             order.setPaidAt(LocalDateTime.now());
+            markCouponUsed(userCouponId, order.getId());
+            fulfillCampaignIfPresent(userId, campaignId, order, productIdList);
+            orderMapper.updateById(order);
+        } else if ("wechat".equals(payMethod) || "alipay".equals(payMethod) || "unionpay".equals(payMethod)) {
+            order.setPayMethod(payMethod);
+            String txPrefix = "wechat".equals(payMethod) ? "WX" : ("alipay".equals(payMethod) ? "ALI" : "UNION");
+            order.setPayTransactionId(txPrefix + System.currentTimeMillis() + (int) (Math.random() * 1000));
+            order.setStatus("paid");
+            order.setPaidAt(LocalDateTime.now());
+            markCouponUsed(userCouponId, order.getId());
+            fulfillCampaignIfPresent(userId, campaignId, order, productIdList);
             orderMapper.updateById(order);
         }
         return Result.success(order);
+    }
+
+    private void fulfillCampaignIfPresent(Long userId, Long campaignId, Order order, List<Long> productIdList) {
+        if (campaignId == null) return;
+        try {
+            String snapshot = campaignService.fulfillOrderCampaign(
+                    // 活动门槛按用券后应付金额校验
+                    userId, campaignId, order.getId(), productIdList, order.getPayAmount());
+            if (snapshot != null) {
+                order.setCampaignId(campaignId);
+                order.setCampaignRewardSnapshot(snapshot);
+            }
+        } catch (Exception ignore) {
+        }
+    }
+
+    private void markCouponUsed(Long userCouponId, Long orderId) {
+        if (userCouponId == null) return;
+        UserCoupon uc = userCouponMapper.selectById(userCouponId);
+        if (uc == null || !"unused".equals(uc.getStatus())) return;
+        uc.setStatus("used");
+        uc.setUsedAt(LocalDateTime.now());
+        uc.setOrderId(orderId);
+        userCouponMapper.updateById(uc);
+        // 优惠券模板已用数量 +1（仅真正核销时变化）
+        Coupon coupon = couponMapper.selectById(uc.getCouponId());
+        if (coupon != null) {
+            Integer version = coupon.getVersion() != null ? coupon.getVersion() : 0;
+            couponMapper.useCouponWithVersion(coupon.getId(), version);
+        }
+    }
+
+    private BigDecimal calcCouponDiscount(Coupon coupon, BigDecimal orderAmount) {
+        if (orderAmount == null || coupon == null) return BigDecimal.ZERO;
+        int type = coupon.getType() != null ? coupon.getType() : 1;
+        BigDecimal value = coupon.getValue() != null ? coupon.getValue() : BigDecimal.ZERO;
+        switch (type) {
+            case 1:
+                return value.min(orderAmount);
+            case 2:
+                BigDecimal rate = BigDecimal.TEN.subtract(value).divide(BigDecimal.TEN, 4, RoundingMode.HALF_UP);
+                if (rate.compareTo(BigDecimal.ZERO) < 0) rate = BigDecimal.ZERO;
+                return orderAmount.multiply(rate).setScale(2, RoundingMode.HALF_UP);
+            case 3:
+                return value;
+            default:
+                return BigDecimal.ZERO;
+        }
     }
 }

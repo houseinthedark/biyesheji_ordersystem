@@ -65,6 +65,43 @@ export interface Feedback {
   createdAt: string
 }
 
+function parseStringArray(value: unknown): string[] {
+  if (Array.isArray(value)) return value.filter(Boolean).map((v) => String(v))
+  if (typeof value !== 'string') return []
+  const s = value.trim()
+  if (!s) return []
+  if (s.startsWith('[') && s.endsWith(']')) {
+    try {
+      const parsed = JSON.parse(s)
+      return Array.isArray(parsed) ? parsed.filter(Boolean).map((v) => String(v)) : []
+    } catch {
+      return s
+        .slice(1, -1)
+        .split(',')
+        .map((x) => x.trim().replace(/^['"]|['"]$/g, ''))
+        .filter(Boolean)
+    }
+  }
+  return s.split(',').map((x) => x.trim()).filter(Boolean)
+}
+
+function mapFeedbackType(value: unknown): Feedback['type'] {
+  const s = String(value ?? '').trim().toLowerCase()
+  if (s === '1' || s === 'food') return 'food'
+  if (s === '2' || s === 'delivery') return 'delivery'
+  if (s === '3' || s === 'bug') return 'bug'
+  if (s === '4' || s === 'feature') return 'feature'
+  return 'other'
+}
+
+function mapFeedbackStatus(value: unknown): Feedback['status'] {
+  const s = String(value ?? '').trim().toLowerCase()
+  if (s === '1' || s === 'pending') return 'pending'
+  if (s === '2' || s === 'replied') return 'replied'
+  if (s === '3' || s === 'resolved') return 'resolved'
+  return 'pending'
+}
+
 export function getFeedbacks(params: PageQuery & { status?: string; type?: string }) {
   if (MOCK_MODE) {
     let filtered = [...mockFeedbacks]
@@ -76,7 +113,18 @@ export function getFeedbacks(params: PageQuery & { status?: string; type?: strin
     }
     return mockRequest(mockPageResult(filtered, filtered.length, params.page, params.pageSize))
   }
-  return request.get<any, PageResult<Feedback>>('/content/feedbacks', { params })
+  const backendParams = { ...params, status: params.status || undefined, type: params.type || undefined }
+  return request.get<any, PageResult<Feedback>>('/content/feedbacks', { params: backendParams }).then((res) => ({
+    ...res,
+    list: (res?.list || []).map((item: any) => ({
+      ...item,
+      userName: item?.userName || `用户#${item?.userId ?? '-'}`,
+      userPhone: item?.userPhone || '',
+      type: mapFeedbackType(item?.type),
+      status: mapFeedbackStatus(item?.status),
+      images: parseStringArray(item?.images),
+    })),
+  }))
 }
 
 export function replyFeedback(id: string, reply: string) {
