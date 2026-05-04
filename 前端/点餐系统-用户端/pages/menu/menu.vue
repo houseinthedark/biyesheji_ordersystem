@@ -73,7 +73,7 @@
 			<view class="u-bottom__wrap" @click="MenuPopup">
 				<view class="u-bottom__bags">
 					<u-badge :count="menuNum" type="error" :offset="[-5,-10]"></u-badge>
-					<u-icon :name="assetUrl('/static/menu/bags.png')" size="50"></u-icon>
+					<u-image :src="assetUrl('/static/menu/bags.png')" :width="50" :height="50"></u-image>
 				</view>
 				<view class="u-bottom__price">
 					<text>￥</text>

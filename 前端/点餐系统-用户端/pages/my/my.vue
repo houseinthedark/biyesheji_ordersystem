@@ -38,19 +38,19 @@
 		<view class="grid-box">
 			<u-grid :col="4" :border="false">
 				<u-grid-item @click="checkLoginStatus('points')">
-					<u-icon :name="assetUrl('/static/my/icon-1.png')" :size="50"></u-icon>
+						<u-image :src="assetUrl('/static/my/icon-1.png')" :width="50" :height="50"></u-image>
 					<view class="grid-box__text">积分签到</view>
 				</u-grid-item>
 				<u-grid-item @click="checkLoginStatus('mall')">
-					<u-icon :name="assetUrl('/static/my/icon-2.png')" :size="50"></u-icon>
+						<u-image :src="assetUrl('/static/my/icon-2.png')" :width="50" :height="50"></u-image>
 					<view class="grid-box__text">积分商城</view>
 				</u-grid-item>
 				<u-grid-item @click="checkLoginStatus('coupons')">
-					<u-icon :name="assetUrl('/static/my/icon-3.png')" :size="50"></u-icon>
+						<u-image :src="assetUrl('/static/my/icon-3.png')" :width="50" :height="50"></u-image>
 					<view class="grid-box__text">领劵中心</view>
 				</u-grid-item>
 				<u-grid-item @click="openServicePopup">
-					<u-icon :name="assetUrl('/static/my/icon-4.png')" :size="50"></u-icon>
+						<u-image :src="assetUrl('/static/my/icon-4.png')" :width="50" :height="50"></u-image>
 					<view class="grid-box__text">联系客服</view>
 				</u-grid-item>
 			</u-grid>
